@@ -17,6 +17,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from shotwright.keys import planning_api_key
+
 from shotwright.models import ReferenceImage, Shot, Workflow
 from shotwright.prompts import (
     PROMPT_SYSTEM,
@@ -1153,7 +1155,7 @@ class VideoAgent:
     ):
         load_dotenv(override=False)
         if api_key is None:
-            self.api_key = os.getenv("GROK_API_KEY", "").strip()
+            self.api_key = planning_api_key()
         else:
             self.api_key = api_key.strip()
         self.base_url = (base_url or os.getenv("GROK_BASE_URL") or "https://api.x.ai/v1").rstrip("/")

@@ -2,7 +2,7 @@
 
 Shotwright turns an idea and optional reference images into a short-film plan: a script, a storyboard, image prompts, video prompts, and a generation plan that says which shot uses which file.
 
-It does not render images or video. `rendered` is always false. `grok-image` and `grok-video` are reserved names and are not called.
+By default it does not render. `rendered` stays false until a requested image or video file is actually saved. Image and video generation use the official xAI APIs and run only when you ask for them and `XAI_API_KEY` or `GROK_API_KEY` is set. A saved video is one clip for the hero shot, not a cut of the full storyboard.
 
 The local planner is the default. If `GROK_API_KEY` is set, the optional Grok planning chat can draft the same plan and attach the reference images. A failed planning chat falls back to the local planner. The key is not written into prompts, tool results, or config files.
 
@@ -27,9 +27,15 @@ That writes:
 | `script.md` | Title, outline, consistency notes |
 | `storyboard.md` | Shot type, camera, lighting, motion, reference use |
 | `prompts.md` | Image prompt, video prompt, and negative prompt per shot |
-| `generation-plan.md` | Which file locks which shot. It says this is not a rendered video |
+| `generation-plan.md` | Which file locks which shot. If generation ran, the result is stated above the plan |
 
 ```bash
+python -m shotwright plan \
+  --idea "做一个 20 秒的陶瓷杯短片" \
+  --reference cup.png:product \
+  --generate images \
+  --out ./shotwright-out
+python -m shotwright generate --out ./shotwright-out --generate video
 python -m shotwright --version
 python -m shotwright ui
 python -m streamlit run app.py
@@ -37,7 +43,13 @@ python -m streamlit run app.py
 
 `shotwright ui` and `streamlit run app.py` open the same page. Upload one or more png, jpg, or webp frames, set a role (product, character, style, scene, other, or auto), and generate. Previews stay in `.session_refs/` for the session. Those files are gitignored. The prompts name the uploaded files and say how each shot may use them.
 
-Leave `GROK_API_KEY` empty to stay offline. Copy `.env.example` to `.env` only when you want the planning chat.
+Leave the API keys empty to stay offline. `--generate none` is the default: the command above without `--generate` only writes the plan. Copy `.env.example` to `.env` when you want the planning chat or image and video generation.
+
+`--generate images` writes one still per shot under `shotwright-out/media/`. A shot with reference images uses `POST /v1/images/edits` and names each file as `<IMAGE_0>`, `<IMAGE_1>`, and so on. A product reference tells the model not to redesign the object. A shot with no reference uses `POST /v1/images/generations`.
+
+`--generate video` writes one mp4 for the hero shot (the product lock, otherwise the clearest subject shot). The request is `POST /v1/videos/generations`, then `GET /v1/videos/{request_id}` until `status` is `done`. Reference images go in `reference_images`. A still from the image step, when one exists, is sent as `image` so the clip starts on that frame. Duration is the shot length clamped to 1–15 seconds. Resolution defaults to `480p`. If that call fails, the plan and any images already saved stay on disk, and `rendered` stays false.
+
+The page has the same choice: plan only, images, video, or both. Plan only does not upload the references.
 
 ## Reference images
 
@@ -114,10 +126,11 @@ The server speaks the legacy initialize handshake (protocol `2025-11-25`) and th
 
 Tools, in this order:
 
-- `plan_film` — required `idea`. Optional `references`, `constraints`, `duration_seconds` (clamped to 6–120), `language` (`auto`, `zh`, `en`), `provider` (`auto`, `local`, `grok`), `output_dir`.
-- `list_providers` — `local` is connected and does not render. `grok` is connected only when `GROK_API_KEY` is set and still does not render. `grok-image` and `grok-video` are disconnected.
+- `plan_film` — required `idea`. Optional `references`, `constraints`, `duration_seconds` (clamped to 6–120), `language` (`auto`, `zh`, `en`), `provider` (`auto`, `local`, `grok`), `generate` (`none`, `images`, `video`, `both`), `output_dir`. `generate` defaults to `none`.
+- `generate_media` — `output_dir` plus `generate` of `images`, `video`, or `both`, for a plan that is already on disk.
+- `list_providers` — `local` is connected and does not render. `grok` is the planning chat and does not render. `grok-image` and `grok-video` have `renders_media: true` because those calls exist. `connected` is true only when `XAI_API_KEY` or `GROK_API_KEY` is set. Listing providers does not render anything.
 
-`provider: grok` without a key returns a tool error (`isError: true`) and does not invent a plan. A missing image path does the same. Tool results include filenames and local paths, not image bytes.
+`provider: grok` without a key returns a tool error (`isError: true`) and does not invent a plan. A missing image path does the same. `generate` other than `none` without a key, or a failed media call, keeps the plan, sets `rendered` false, and returns `isError: true`. Tool results include filenames and local paths, not image bytes and not the API key.
 
 ```bash
 python -m shotwright mcp
@@ -127,12 +140,18 @@ python -m shotwright mcp
 
 | Variable | Role |
 | --- | --- |
-| `GROK_API_KEY` | Enables the planning chat. Empty means local only. |
-| `GROK_BASE_URL` | Default `https://api.x.ai/v1`. The client calls `{base}/chat/completions`. |
-| `GROK_MODEL` | Default `grok-4`. |
+| `XAI_API_KEY` | Official xAI key. Used for the planning chat and for image and video generation. |
+| `GROK_API_KEY` | Accepted when `XAI_API_KEY` is unset. Same uses. |
+| `GROK_BASE_URL` | Default `https://api.x.ai/v1`. Planning calls `{base}/chat/completions`. Images call `{base}/images/generations` or `{base}/images/edits`. Video calls `{base}/videos/generations` and `{base}/videos/{request_id}`. |
+| `GROK_MODEL` | Planning model. Default `grok-4`. |
+| `GROK_IMAGE_MODEL` | Default `grok-imagine-image-2.0`. |
+| `GROK_VIDEO_MODEL` | Default `grok-imagine-video-1.5`. |
+| `GROK_IMAGE_QUALITY` | `low` (default), `medium`, or `auto`. |
+| `GROK_IMAGE_RESOLUTION` | `1k` (default) or `2k`. |
+| `GROK_VIDEO_RESOLUTION` | `480p` (default), `720p`, or `1080p`. Reference-to-video is sent at `720p` when `1080p` is set, because that mode stops at 720p. |
 | `SHOTWRIGHT_PYTHON` | Interpreter used by `bin/shotwright.js`. |
 
-The key is sent only as an `Authorization` header. It is stripped from fallback error text.
+The key is sent only as an `Authorization` header. It is stripped from error text. Docs: [image generation](https://docs.x.ai/developers/model-capabilities/images/generation), [video generation](https://docs.x.ai/developers/model-capabilities/video/generation), [image-to-video](https://docs.x.ai/developers/model-capabilities/video/image-to-video), [reference-to-video](https://docs.x.ai/developers/model-capabilities/video/reference-to-video).
 
 ## Tests
 

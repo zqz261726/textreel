@@ -85,7 +85,10 @@ class ProductTests(unittest.TestCase):
 
         listed = handle(_message("tools/list", {"_meta": MODERN_META}, request_id=2))
         self.assertEqual(listed["result"]["resultType"], "complete")
-        self.assertEqual([tool["name"] for tool in listed["result"]["tools"]], ["plan_film", "list_providers"])
+        self.assertEqual(
+            [tool["name"] for tool in listed["result"]["tools"]],
+            ["plan_film", "list_providers", "generate_media"],
+        )
         self.assertIn("ttlMs", listed["result"])
 
         providers = handle(
@@ -93,8 +96,12 @@ class ProductTests(unittest.TestCase):
         )
         payload = providers["result"]["structuredContent"]
         self.assertFalse(payload["rendered"])
-        self.assertTrue(all(row["renders_media"] is False for row in payload["providers"]))
-        self.assertFalse(next(row["connected"] for row in payload["providers"] if row["id"] == "grok-video"))
+        by_id = {row["id"]: row for row in payload["providers"]}
+        self.assertFalse(by_id["local"]["renders_media"])
+        self.assertFalse(by_id["grok"]["renders_media"])
+        self.assertTrue(by_id["grok-image"]["renders_media"])
+        self.assertTrue(by_id["grok-video"]["renders_media"])
+        self.assertFalse(by_id["grok-video"]["connected"])
 
         unknown = handle(_message("tools/call", {"name": "render_video", "arguments": {}}))
         self.assertEqual(unknown["error"]["code"], -32602)
@@ -272,8 +279,9 @@ class ProductTests(unittest.TestCase):
         self.assertIn("not found", missing["result"]["structuredContent"]["message"])
         self.assertFalse(missing["result"]["structuredContent"]["rendered"])
 
-        with unittest.mock.patch.dict(os.environ, {"GROK_API_KEY": ""}, clear=False):
+        with unittest.mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("GROK_API_KEY", None)
+            os.environ.pop("XAI_API_KEY", None)
             refused = handle(
                 _message(
                     "tools/call",
@@ -323,7 +331,9 @@ class ProductTests(unittest.TestCase):
         self.assertTrue(rows["local"]["connected"])
         self.assertFalse(rows["grok-image"]["connected"])
         self.assertFalse(rows["grok-video"]["connected"])
-        self.assertTrue(all(row["renders_media"] is False for row in rows.values()))
+        self.assertFalse(rows["local"]["renders_media"])
+        self.assertTrue(rows["grok-image"]["renders_media"])
+        self.assertTrue(rows["grok-video"]["renders_media"])
 
 
 if __name__ == "__main__":

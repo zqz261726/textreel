@@ -1,6 +1,6 @@
 # Contributing
 
-Shotwright plans a short film. Changes should keep that boundary clear: the local planner works with no API key, reference images change the prompts and the generation plan, and nothing in the repository claims that an image or a video was rendered.
+Shotwright plans a short film and can generate images or video only when that is requested. The local planner works with no API key. Reference images change the prompts and the generation plan. `rendered` is true only when the requested files were saved. A video file is one hero-shot clip, not a finished cut of the storyboard.
 
 ## Setup
 
@@ -22,6 +22,6 @@ A planning-chat test must not call the network. Patch `shotwright.engine.urllib.
 
 ## Pull requests
 
-Describe the behavior a user or an agent can observe. If you add a provider, `list_providers` must keep `renders_media: false` until a real media call exists, and the README must say whether that call is implemented.
+Describe the behavior a user or an agent can observe. If you add a provider, set `renders_media` only when that provider writes an image or video file, and say in the README whether the call is implemented.
 
 The public GitHub repository is not created yet. Do not add an owner or repository URL until the maintainer names it.

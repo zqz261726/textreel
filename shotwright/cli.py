@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from shotwright import __version__
-from shotwright.jobs import parse_reference_arg, plan_job, references_from_specs
+from shotwright.jobs import generate_saved_job, parse_reference_arg, plan_job, references_from_specs
 from shotwright.mcp_server import main as serve_mcp
 from shotwright.setup_cmd import CLIENTS, run_doctor, run_setup
 
@@ -36,8 +36,19 @@ def main(argv: list[str] | None = None) -> int:
     plan.add_argument("--duration", type=int, help="target seconds, clamped to 6–120")
     plan.add_argument("--language", choices=["auto", "zh", "en"], default="auto")
     plan.add_argument("--provider", choices=["auto", "local", "grok"], default="auto")
+    plan.add_argument(
+        "--generate",
+        choices=["none", "images", "video", "both"],
+        default="none",
+        help="after planning, call the xAI image and/or video API. Default: none",
+    )
     plan.add_argument("--out", type=Path, required=True, help="directory for workflow.json and the markdown files")
     plan.add_argument("--json", action="store_true", help="print the workflow JSON to stdout")
+
+    generate = commands.add_parser("generate", help="generate images or video from an existing plan")
+    generate.add_argument("--out", type=Path, required=True, help="directory that already contains workflow.json")
+    generate.add_argument("--generate", choices=["images", "video", "both"], required=True)
+    generate.add_argument("--json", action="store_true", help="print the workflow JSON to stdout")
 
     commands.add_parser("mcp", help="run the MCP server on stdin/stdout")
 
@@ -57,6 +68,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "plan":
         return _plan(args)
+    if args.command == "generate":
+        return _generate(args)
     if args.command == "mcp":
         return serve_mcp()
     if args.command == "ui":
@@ -87,20 +100,47 @@ def _plan(args: argparse.Namespace) -> int:
             language=args.language,
             provider=args.provider,
             output_dir=args.out,
+            generate=args.generate,
         )
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    if args.json:
+    return _print_workflow(workflow, output, as_json=args.json, generate=args.generate)
+
+
+def _generate(args: argparse.Namespace) -> int:
+    try:
+        workflow = generate_saved_job(args.out, args.generate)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return _print_workflow(workflow, args.out, as_json=args.json, generate=args.generate)
+
+
+def _print_workflow(workflow, output, *, as_json: bool, generate: str) -> int:
+    media = workflow.media
+    rendered = bool(media and media.rendered)
+    if as_json:
         print(workflow.model_dump_json(indent=2))
     else:
         print(f"title: {workflow.title}")
         print(f"planner: {workflow.planner}")
         print(f"shots: {len(workflow.shots)}")
         print(f"duration: {workflow.total_duration:g}s")
-        print(f"rendered: false")
+        print(f"rendered: {str(rendered).lower()}")
+        print(f"image_rendered: {str(bool(media and media.image_rendered)).lower()}")
+        print(f"video_rendered: {str(bool(media and media.video_rendered)).lower()}")
+        print(f"generation: {media.status if media else 'not_requested'}")
         print(f"wrote: {output}")
         print(workflow.planner_note)
+        if media and media.note and media.status != "not_requested":
+            print(media.note)
+        for item in media.files if media else []:
+            print(f"file: {item.kind} {item.path}")
+    if media and media.error and not rendered:
+        print(media.error, file=sys.stderr)
+    if generate != "none" and not rendered:
+        return 1
     return 0
 
 

@@ -7,6 +7,8 @@ from pathlib import Path
 import streamlit as st
 
 from shotwright.engine import VideoAgent, save_reference_file
+from shotwright.jobs import plan_job
+from shotwright.keys import planning_api_key
 from shotwright.models import ReferenceImage
 
 SESSION_ROOT = Path.cwd() / ".session_refs"
@@ -199,9 +201,7 @@ def _render_workflow(workflow, references: list[ReferenceImage]) -> None:
             st.info("分镜已结构化展示在总览中")
 
     with plan_tab:
-        st.markdown(
-            "下面是参考图会怎样进入计划。当前结果是提示词和工作流，不是渲染好的视频。"
-        )
+        st.markdown(_plan_caption(workflow))
         if workflow.references:
             columns = st.columns(min(len(workflow.references), 4))
             for column, ref in zip(columns, workflow.references):
@@ -213,6 +213,7 @@ def _render_workflow(workflow, references: list[ReferenceImage]) -> None:
             st.info("这次没有参考图。提示词里不会编造参考文件名。")
         if workflow.generation_plan:
             st.markdown(workflow.generation_plan)
+        _render_media(workflow)
 
     with export_tab:
         st.download_button(
@@ -235,13 +236,14 @@ def main() -> None:
     )
 
     probe = VideoAgent()
-    if probe.api_key:
+    if planning_api_key():
         st.caption(
-            f"已检测到 GROK_API_KEY，规划请求会把参考图发给 {probe.model}。"
-            "这个请求只用于写计划，不渲染视频。"
+            "已检测到 XAI_API_KEY 或 GROK_API_KEY。"
+            "默认只写计划，不会上传参考图。"
+            f"选择生成图像或视频后，才会调用 xAI 的图像/视频接口。规划对话模型是 {probe.model}。"
         )
     else:
-        st.caption("未配置 GROK_API_KEY。本地规划器会把参考图写进提示词和生成计划，图片不会上传。")
+        st.caption("未配置 XAI_API_KEY 或 GROK_API_KEY。本地规划器会把参考图写进提示词和生成计划，图片不会上传。")
 
     idea_col, ref_col = st.columns([3, 2], gap="large")
     with idea_col:
@@ -260,12 +262,35 @@ def main() -> None:
         _ingest(uploads)
         _render_reference_cards()
 
-    generate = st.button("开始创作", type="primary")
+    mode_label = st.selectbox(
+        "生成 / Generate",
+        [
+            "只规划 · Plan only",
+            "图像 · Images",
+            "视频 · Video",
+            "图像和视频 · Images and video",
+        ],
+        help="默认只写计划。图像和视频会调用 xAI 接口，并需要 XAI_API_KEY 或 GROK_API_KEY。",
+    )
+    mode = {
+        "只规划 · Plan only": "none",
+        "图像 · Images": "images",
+        "视频 · Video": "video",
+        "图像和视频 · Images and video": "both",
+    }[mode_label]
+    generate = st.button("开始创作" if mode == "none" else "开始创作并生成", type="primary")
     references = _current_references()
 
     if generate and idea.strip():
-        with st.spinner("正在编排剧本、分镜和提示词…"):
-            workflow = VideoAgent().create_workflow(idea.strip(), references)
+        spinner = "正在编排剧本、分镜和提示词…" if mode == "none" else "正在编排，并请求图像或视频。这一步可能要几分钟…"
+        with st.spinner(spinner):
+            workflow, _written = plan_job(
+                idea.strip(),
+                references,
+                provider="auto",
+                generate=mode,
+                output_dir=_session_dir() / "job" if mode != "none" else None,
+            )
         st.session_state.workflow = workflow
         st.session_state.workflow_idea = idea.strip()
         st.session_state.workflow_ref_sig = _reference_signature(references)
@@ -276,7 +301,48 @@ def main() -> None:
         _render_workflow(st.session_state.workflow, references)
 
     st.divider()
-    st.caption("Shotwright 只输出规划结果。图像和视频模型还没有接上；Grok 只预留给规划这一步。")
+    st.caption(_footer(st.session_state.get("workflow")))
+
+
+def _plan_caption(workflow) -> str:
+    media = workflow.media
+    if media is None or media.status == "not_requested":
+        return "下面是参考图会怎样进入计划。当前结果是提示词和工作流，不是渲染好的视频。"
+    if media.video_rendered:
+        return "已保存一个镜头的视频文件。它不是把全部分镜剪成的成片。计划正文仍在下面。"
+    if media.image_rendered:
+        return "已保存图像文件。没有视频文件。计划正文仍在下面。"
+    return "生成没有完成。下面仍是计划，不是成片。"
+
+
+def _render_media(workflow) -> None:
+    media = workflow.media
+    if media is None or media.status == "not_requested":
+        return
+    if media.error and not media.rendered:
+        st.error(media.error)
+    if media.note:
+        st.info(media.note)
+    for item in media.files:
+        path = Path(item.path)
+        if not path.is_file():
+            continue
+        if item.kind == "image":
+            st.image(str(path), caption=f"镜头 {item.shot_id} · 已保存的图像")
+        elif item.kind == "video":
+            st.video(str(path))
+            st.caption(f"镜头 {item.shot_id} · 已保存的视频。这不是全片剪辑。")
+
+
+def _footer(workflow) -> str:
+    media = getattr(workflow, "media", None)
+    if media and media.video_rendered:
+        return "Shotwright 保存了一个镜头的视频。其余镜头仍只是计划，不是成片。"
+    if media and media.image_rendered and not media.video_rendered:
+        return "Shotwright 保存了图像。没有视频文件。"
+    if media and media.status in {"failed", "partial"}:
+        return "生成没有完成。页面上的剧本和分镜仍是计划，不是成片。"
+    return "默认只输出规划结果。选择生成图像或视频后，才会调用 xAI 的图像和视频接口。"
 
 
 if __name__ == "__main__":

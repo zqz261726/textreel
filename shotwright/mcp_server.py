@@ -16,7 +16,7 @@ from typing import Any, TextIO
 
 from shotwright import __version__
 from shotwright.engine import _safe_error
-from shotwright.jobs import job_summary, parse_reference_arg, plan_job, references_from_specs
+from shotwright.jobs import generate_saved_job, job_summary, parse_reference_arg, plan_job, references_from_specs
 from shotwright.providers import provider_status
 
 PROTOCOL_MODERN = "2026-07-28"
@@ -26,11 +26,14 @@ SERVER_INFO = {"name": "shotwright", "version": __version__}
 INSTRUCTIONS = (
     "Shotwright turns an idea and optional reference images into a script, a storyboard, "
     "image prompts, video prompts, and a generation plan. "
-    "Call plan_film. The result is a plan: rendered is always false. "
-    "Do not tell the user that pictures or video were generated. "
+    "Call plan_film. Leave generate unset, or set it to none, to plan only. "
+    "rendered is true only when the requested image or video files were saved. "
+    "A saved video is one clip for the hero shot, not a cut of the full storyboard. "
+    "Do not tell the user that a video was generated unless video_rendered is true. "
     "Reference images are local file paths. "
-    "provider grok only runs the reserved planning chat when GROK_API_KEY is set; "
-    "it still does not render video. grok-image and grok-video are not connected."
+    "grok-image calls POST /v1/images/generations or /v1/images/edits. "
+    "grok-video calls POST /v1/videos/generations and polls GET /v1/videos/{request_id}. "
+    "Both need XAI_API_KEY or GROK_API_KEY and are used only when generation is requested."
 )
 
 _ROLE_SCHEMA = {
@@ -46,8 +49,10 @@ TOOLS: list[dict[str, Any]] = [
             "Plan a short film from an idea and optional reference images. "
             "Returns a script, storyboard, per-shot image and video prompts, and a generation plan. "
             "Reference images change which shot locks which file. "
-            "Does not render images or video. "
-            "Use provider local (default) unless the user explicitly wants the Grok planning chat."
+            "By default this does not render. Set generate to images, video, or both to call "
+            "the xAI image and video APIs after the plan is written. "
+            "rendered is true only when those files were saved. "
+            "Use provider local unless the user explicitly wants the Grok planning chat."
         ),
         "inputSchema": {
             "type": "object",
@@ -92,7 +97,12 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "output_dir": {
                     "type": "string",
-                    "description": "If set, write workflow.json, script.md, storyboard.md, prompts.md, and generation-plan.md here.",
+                    "description": "If set, write workflow.json, script.md, storyboard.md, prompts.md, and generation-plan.md here. Required when generate is not none.",
+                },
+                "generate": {
+                    "type": "string",
+                    "enum": ["none", "images", "video", "both"],
+                    "description": "none keeps the plan only. images, video, or both call the xAI media APIs and save files under output_dir/media.",
                 },
             },
             "required": ["idea"],
@@ -107,12 +117,36 @@ TOOLS: list[dict[str, Any]] = [
         "name": "list_providers",
         "title": "List planning and generation providers",
         "description": (
-            "List planner and reserved media providers. "
-            "connected true only means that planner can be called. "
-            "renders_media is false for every provider in this version."
+            "List planner and media providers. "
+            "connected means a key is set for that provider. "
+            "renders_media means a requested generation can write image or video files. "
+            "It does not mean a file has already been rendered."
         ),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "generate_media",
+        "title": "Generate images or video from a saved plan",
+        "description": (
+            "Read workflow.json from output_dir and call the xAI image and/or video API. "
+            "Requires XAI_API_KEY or GROK_API_KEY. "
+            "On failure the plan is kept and rendered stays false. "
+            "A video file is one hero-shot clip, not a finished cut of every shot."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "output_dir": {"type": "string", "description": "Directory that contains workflow.json."},
+                "generate": {
+                    "type": "string",
+                    "enum": ["images", "video", "both"],
+                    "description": "Which media to request.",
+                },
+            },
+            "required": ["output_dir", "generate"],
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True},
     },
 ]
 
@@ -212,7 +246,15 @@ def _call_tool(request_id: Any, params: dict, *, modern: bool) -> dict:
             payload = _plan(arguments)
         except ValueError as exc:
             return _tool_result(request_id, {"message": str(exc), "rendered": False}, modern=modern, is_error=True)
-        return _tool_result(request_id, payload, modern=modern)
+        failed = payload.get("generation_status") in {"failed", "partial"}
+        return _tool_result(request_id, payload, modern=modern, is_error=failed)
+    if name == "generate_media":
+        try:
+            payload = _generate(arguments)
+        except ValueError as exc:
+            return _tool_result(request_id, {"message": str(exc), "rendered": False}, modern=modern, is_error=True)
+        failed = payload.get("generation_status") in {"failed", "partial"}
+        return _tool_result(request_id, payload, modern=modern, is_error=failed)
     return _error(request_id, -32602, f"Unknown tool: {name}")
 
 
@@ -242,8 +284,21 @@ def _plan(arguments: dict) -> dict:
         language=arguments.get("language") or "auto",
         provider=str(arguments.get("provider") or "auto"),
         output_dir=output_dir,
+        generate=str(arguments.get("generate") or "none"),
     )
     return job_summary(workflow, written)
+
+
+def _generate(arguments: dict) -> dict:
+    output = arguments.get("output_dir")
+    if not isinstance(output, str) or not output.strip():
+        raise ValueError("output_dir is required")
+    mode = arguments.get("generate")
+    if mode not in {"images", "video", "both"}:
+        raise ValueError("generate must be images, video, or both")
+    output_dir = Path(output).expanduser()
+    workflow = generate_saved_job(output_dir, mode)
+    return job_summary(workflow, output_dir)
 
 
 def _is_modern(params: dict) -> bool:

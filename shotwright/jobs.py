@@ -6,6 +6,7 @@ from pathlib import Path
 
 from shotwright.engine import VideoAgent, detect_language, guess_mime
 from shotwright.models import ReferenceImage, Workflow
+from shotwright.xai_media import GENERATE_MODES, render_workflow
 
 ROLES = {"auto", "product", "character", "style", "scene", "other"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -57,6 +58,7 @@ def plan_job(
     language: str | None = None,
     provider: str = "auto",
     output_dir: Path | None = None,
+    generate: str = "none",
 ) -> tuple[Workflow, Path | None]:
     text = idea.strip()
     if not text:
@@ -70,11 +72,13 @@ def plan_job(
         text = text + "\n\nConstraints (must be respected):\n" + constraints.strip()
     chosen = provider or "auto"
     if chosen not in {"auto", "local", "grok"}:
-        raise ValueError("provider must be auto, local, or grok; image and video providers are not connected")
+        raise ValueError("provider must be auto, local, or grok")
+    if generate not in GENERATE_MODES:
+        raise ValueError("generate must be none, images, video, or both")
     if chosen == "grok" and not VideoAgent().api_key:
         raise ValueError(
-            "provider grok was requested, but GROK_API_KEY is not set. "
-            "The local planner can still write the plan. No video provider is connected."
+            "provider grok was requested, but XAI_API_KEY and GROK_API_KEY are not set. "
+            "The local planner can still write the plan."
         )
     agent = VideoAgent(api_key="" if chosen == "local" else None)
     workflow = agent.create_workflow(
@@ -84,7 +88,33 @@ def plan_job(
         language=lang,
     )
     written = write_job(workflow, output_dir) if output_dir is not None else None
+    if generate != "none":
+        workflow.media = _generate_into(workflow, generate, output_dir)
+        if output_dir is not None:
+            written = write_job(workflow, output_dir)
     return workflow, written
+
+
+def generate_saved_job(output_dir: Path, generate: str) -> Workflow:
+    """Generate media for a plan that is already in ``output_dir``."""
+    path = output_dir / "workflow.json"
+    if not path.is_file():
+        raise ValueError(f"no workflow.json in {output_dir}")
+    if generate not in {"images", "video", "both"}:
+        raise ValueError("generate must be images, video, or both")
+    workflow = Workflow.model_validate_json(path.read_text(encoding="utf-8"))
+    workflow.media = render_workflow(workflow, generate=generate, output_dir=output_dir)
+    write_job(workflow, output_dir)
+    return workflow
+
+
+def _generate_into(workflow: Workflow, generate: str, output_dir: Path | None):
+    if output_dir is None:
+        from shotwright.models import MediaReport
+
+        message = "output_dir is required to save generated images or video. Nothing was rendered."
+        return MediaReport(requested=generate, status="failed", note=message, error=message)
+    return render_workflow(workflow, generate=generate, output_dir=output_dir)
 
 
 def write_job(workflow: Workflow, directory: Path) -> Path:
@@ -94,23 +124,40 @@ def write_job(workflow: Workflow, directory: Path) -> Path:
         "script.md": (workflow.raw_script or "") + "\n",
         "storyboard.md": (workflow.raw_storyboard or "") + "\n",
         "prompts.md": (workflow.raw_prompts or "") + "\n",
-        "generation-plan.md": (workflow.generation_plan or "") + "\n",
+        "generation-plan.md": _plan_markdown(workflow),
     }
     for name, contents in files.items():
         (directory / name).write_text(contents, encoding="utf-8")
     return directory
 
 
+def _plan_markdown(workflow: Workflow) -> str:
+    base = (workflow.generation_plan or "").rstrip() + "\n"
+    if workflow.media and workflow.media.note and workflow.media.status != "not_requested":
+        return workflow.media.note.rstrip() + "\n\n---\n\n" + base
+    return base
+
+
 def job_summary(workflow: Workflow, output_dir: Path | None) -> dict:
-    return {
+    media = workflow.media
+    summary = {
         "title": workflow.title,
         "planner": workflow.planner,
-        "rendered": False,
+        "rendered": bool(media and media.rendered),
+        "image_rendered": bool(media and media.image_rendered),
+        "video_rendered": bool(media and media.video_rendered),
+        "generation_status": media.status if media else "not_requested",
         "used_fallback": workflow.used_fallback,
         "total_duration": workflow.total_duration,
         "shot_count": len(workflow.shots),
         "reference_filenames": [ref.filename for ref in workflow.references],
         "output_dir": str(output_dir) if output_dir else "",
         "planner_note": workflow.planner_note,
+        "media_files": [item.path for item in media.files] if media else [],
         "workflow": workflow.model_dump(),
     }
+    if media and media.error:
+        summary["message"] = media.error
+    if media and media.note:
+        summary["generation_note"] = media.note
+    return summary

@@ -1,7 +1,9 @@
 """数据模型。
 
-工作流只描述规划结果：剧本、分镜、提示词、参考图用法。
-这里不保存图像字节，也不表示视频已经生成。
+工作流描述剧本、分镜、提示词和参考图用法。
+``MediaReport`` 只在真正发起图像或视频请求之后出现。
+``rendered`` 为真表示请求的文件已经写到磁盘，不表示整份分镜已被剪成成片。
+这里不保存图像字节，也不保存 API 密钥。
 """
 
 from typing import List, Optional
@@ -40,6 +42,33 @@ class Shot(BaseModel):
     reference_usage: str = ""
 
 
+class MediaFile(BaseModel):
+    """一个已经写到磁盘的图像或视频文件。"""
+
+    kind: str
+    path: str
+    shot_id: Optional[int] = None
+    provider: str = ""
+    model: str = ""
+
+
+class MediaReport(BaseModel):
+    """这次有没有真正生成图像或视频。
+
+    ``rendered`` 只在所请求的种类都成功落盘时为真。
+    失败或只完成一部分时它保持假，计划本身仍在。
+    """
+
+    requested: str = "none"
+    status: str = "not_requested"
+    rendered: bool = False
+    image_rendered: bool = False
+    video_rendered: bool = False
+    note: str = ""
+    error: str = ""
+    files: List[MediaFile] = Field(default_factory=list)
+
+
 class Workflow(BaseModel):
     title: str
     total_duration: float
@@ -53,3 +82,4 @@ class Workflow(BaseModel):
     raw_script: Optional[str] = None
     raw_storyboard: Optional[str] = None
     raw_prompts: Optional[str] = None
+    media: Optional[MediaReport] = None
