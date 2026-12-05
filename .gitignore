@@ -4,3 +4,8 @@
 __pycache__/
 *.pyc
 .streamlit/secrets.toml
+*.egg-info/
+dist/
+build/
+node_modules/
+.shotwright-out/

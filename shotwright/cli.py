@@ -1,0 +1,157 @@
+"""Command line: plan a job, serve MCP, open the UI, or register agents."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from shotwright import __version__
+from shotwright.jobs import parse_reference_arg, plan_job, references_from_specs
+from shotwright.mcp_server import main as serve_mcp
+from shotwright.setup_cmd import CLIENTS, run_doctor, run_setup
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="shotwright",
+        description="Plan a short film from an idea and reference images. Does not render video.",
+    )
+    parser.add_argument("--version", action="version", version=f"shotwright {__version__}")
+    commands = parser.add_subparsers(dest="command")
+
+    plan = commands.add_parser("plan", help="write a script, storyboard, prompts, and generation plan")
+    plan.add_argument("--idea", help="the film idea")
+    plan.add_argument("--idea-file", type=Path, help="read the idea from a UTF-8 text file")
+    plan.add_argument(
+        "--reference",
+        action="append",
+        default=[],
+        help="image path, or path:role (product, character, style, scene, other, auto). Repeatable.",
+    )
+    plan.add_argument("--constraints", default="", help="extra limits that must show up in the plan")
+    plan.add_argument("--duration", type=int, help="target seconds, clamped to 6–120")
+    plan.add_argument("--language", choices=["auto", "zh", "en"], default="auto")
+    plan.add_argument("--provider", choices=["auto", "local", "grok"], default="auto")
+    plan.add_argument("--out", type=Path, required=True, help="directory for workflow.json and the markdown files")
+    plan.add_argument("--json", action="store_true", help="print the workflow JSON to stdout")
+
+    commands.add_parser("mcp", help="run the MCP server on stdin/stdout")
+
+    ui = commands.add_parser("ui", help="open the local Shotwright page")
+    ui.add_argument("--port", type=int, default=8501)
+
+    setup = commands.add_parser("setup", help="register the MCP server and install the skill")
+    setup.add_argument("--client", action="append", choices=CLIENTS, dest="clients", help="repeatable")
+    setup.add_argument("--dry-run", action="store_true", help="print the plan and write nothing")
+    setup.add_argument("--yes", action="store_true", help="write without prompting")
+    setup.add_argument("--no-skill", action="store_true")
+    setup.add_argument("--force", action="store_true", help="replace a registration this project does not own")
+
+    doctor = commands.add_parser("doctor", help="report MCP and skill registration")
+    doctor.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
+
+    args = parser.parse_args(argv)
+    if args.command == "plan":
+        return _plan(args)
+    if args.command == "mcp":
+        return serve_mcp()
+    if args.command == "ui":
+        return _ui(args.port)
+    if args.command == "setup":
+        return _setup(args)
+    if args.command == "doctor":
+        print(json.dumps(run_doctor(Path.home()), indent=2, ensure_ascii=False))
+        return 0
+    parser.print_help()
+    return 2
+
+
+def _plan(args: argparse.Namespace) -> int:
+    idea = args.idea or ""
+    if args.idea_file:
+        idea = args.idea_file.read_text(encoding="utf-8")
+    if not idea.strip():
+        print("shotwright plan needs --idea or --idea-file", file=sys.stderr)
+        return 2
+    try:
+        references = references_from_specs([parse_reference_arg(item) for item in args.reference])
+        workflow, output = plan_job(
+            idea,
+            references,
+            constraints=args.constraints,
+            duration_override=args.duration,
+            language=args.language,
+            provider=args.provider,
+            output_dir=args.out,
+        )
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if args.json:
+        print(workflow.model_dump_json(indent=2))
+    else:
+        print(f"title: {workflow.title}")
+        print(f"planner: {workflow.planner}")
+        print(f"shots: {len(workflow.shots)}")
+        print(f"duration: {workflow.total_duration:g}s")
+        print(f"rendered: false")
+        print(f"wrote: {output}")
+        print(workflow.planner_note)
+    return 0
+
+
+def _ui(port: int) -> int:
+    if shutil.which("streamlit") is None:
+        try:
+            import streamlit  # noqa: F401
+        except ImportError:
+            print('The UI needs Streamlit. Install it with: python -m pip install -e ".[ui]"', file=sys.stderr)
+            return 1
+    ui = Path(__file__).with_name("ui.py")
+    command = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(ui),
+        "--server.port",
+        str(port),
+        "--server.headless",
+        "true",
+    ]
+    return subprocess.call(command)
+
+
+def _setup(args: argparse.Namespace) -> int:
+    clients = args.clients or []
+    if not clients:
+        print("shotwright setup needs at least one --client", file=sys.stderr)
+        print("clients: " + ", ".join(CLIENTS), file=sys.stderr)
+        return 2
+    if not args.dry_run and not args.yes:
+        print("Refusing to edit agent config without --yes. Re-run with --dry-run to preview.", file=sys.stderr)
+        return 2
+    try:
+        report = run_setup(
+            clients,
+            home=Path.home(),
+            dry_run=args.dry_run,
+            skill=not args.no_skill,
+            force=args.force,
+        )
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    foreign = [name for name, row in report["clients"].items() if row.get("state") == "foreign"]
+    if foreign:
+        print(
+            "Left existing registration alone for: " + ", ".join(foreign) + ". Use --force to replace it.",
+            file=sys.stderr,
+        )
+        return 2
+    return 0
