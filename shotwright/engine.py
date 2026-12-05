@@ -929,7 +929,7 @@ def _render_plan(
             lines.append("")
             lines.append(
                 "预留的 Grok 规划请求会在剧本、分镜、提示词、工作流四步中附上这些图片文件。"
-                "当前没有配置 GROK_API_KEY，所以请求没有发送。"
+                "当前没有配置 XAI_API_KEY 或 GROK_API_KEY，所以规划请求没有发送。"
             )
         return "\n".join(lines)
 
@@ -960,7 +960,7 @@ def _render_plan(
         lines.append("")
         lines.append(
             "The reserved Grok planning request would attach these files on the script, storyboard, prompt, and workflow steps. "
-            "GROK_API_KEY is not set, so nothing was sent."
+            "XAI_API_KEY and GROK_API_KEY are not set, so the planning request was not sent."
         )
     return "\n".join(lines)
 
@@ -968,14 +968,15 @@ def _render_plan(
 def _local_planner_note(lang: str) -> str:
     if lang == "zh":
         return (
-            "这次用本地规划器完成编排。没有配置 GROK_API_KEY，所以没有网络请求。"
-            "参考图已经写进镜头提示词和生成计划。预留的 Grok 请求会附上这些文件，但当前没有发送。"
-            "本应用不渲染图像或视频。"
+            "这次用本地规划器完成编排。没有配置 XAI_API_KEY 或 GROK_API_KEY，所以规划请求没有发送。"
+            "参考图已经写进镜头提示词和生成计划。"
+            "这一步只写计划。生成图像或视频需要密钥，并且要明确选择生成。"
         )
     return (
-        "The local planner built this workflow. GROK_API_KEY is not set, so nothing was sent over the network. "
+        "The local planner built this workflow. XAI_API_KEY and GROK_API_KEY are not set, "
+        "so the planning request was not sent. "
         "Reference images are written into the shot prompts and the generation plan. "
-        "The reserved Grok request would attach those files; it was not sent. This app does not render images or video."
+        "This step is only a plan. Image or video generation needs a key and an explicit request."
     )
 
 

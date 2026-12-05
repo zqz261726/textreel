@@ -143,7 +143,10 @@ def _render_shot_references(workflow, shot) -> None:
 
 
 def _render_workflow(workflow, references: list[ReferenceImage]) -> None:
-    if workflow.used_fallback:
+    media = workflow.media
+    if media and media.status not in {"not_requested"}:
+        _render_generation_status(media)
+    elif workflow.used_fallback:
         st.warning(workflow.planner_note)
     else:
         st.success("工作流生成完成")
@@ -213,7 +216,6 @@ def _render_workflow(workflow, references: list[ReferenceImage]) -> None:
             st.info("这次没有参考图。提示词里不会编造参考文件名。")
         if workflow.generation_plan:
             st.markdown(workflow.generation_plan)
-        _render_media(workflow)
 
     with export_tab:
         st.download_button(
@@ -315,14 +317,14 @@ def _plan_caption(workflow) -> str:
     return "生成没有完成。下面仍是计划，不是成片。"
 
 
-def _render_media(workflow) -> None:
-    media = workflow.media
-    if media is None or media.status == "not_requested":
-        return
-    if media.error and not media.rendered:
+def _render_generation_status(media) -> None:
+    """Show generation outcome above the tabs, once."""
+    if media.rendered:
+        st.success(media.note)
+    elif media.error:
         st.error(media.error)
-    if media.note:
-        st.info(media.note)
+    elif media.note:
+        st.warning(media.note)
     for item in media.files:
         path = Path(item.path)
         if not path.is_file():
