@@ -20,6 +20,32 @@ TextReel plans a short film. It writes a script, a shot list, prompts, and a gen
 
 Use the MCP tools when the `textreel` server is connected. Otherwise use the CLI. Do not invent frames, file paths, or a video file.
 
+Any agent that can start a local stdio MCP server and read a skill file can install and use TextReel. That includes Cursor, Claude Code, Codex, Grok Build, and Grok Bot.
+
+## Install
+
+From a checkout, one command registers the common agents and writes the Grok Bot skill:
+
+```bash
+python -m textreel setup --yes
+```
+
+Preview with `python -m textreel setup --dry-run`. The command does not take an API key.
+
+Generic stdio server, for any other agent:
+
+- Command: `python3`
+- Arguments: `-m`, `textreel.mcp_server`
+- Skill file: `textreel/skill/SKILL.md`
+
+Grok Bot runs the connector on the Bot's computer. In the desktop app: Connect apps → Add a custom connector → Type Command → Add plugin.
+
+- Name: `textreel`
+- Command: `python3`
+- Arguments: `-m textreel.mcp_server`
+
+Put the checkout at `/workspace/textreel` on that computer and run `python3 -m pip install -e /workspace/textreel` first. The same process can use Command `python3` and Arguments `/workspace/textreel/bin/textreel-mcp`. After the PyPI package `textreel` and the npm package `textreel` are published, Command `npx` and Arguments `-y textreel mcp` is the other command. Ask the Bot to save this file as a private skill named `textreel`. Do not put an API key in the command or the arguments. With no key, call `plan_film` and leave `generate` unset.
+
 ## Tools
 
 ### plan_film
@@ -64,6 +90,7 @@ python -m textreel plan --idea "做一个 20 秒的陶瓷杯短片" --reference 
 python -m textreel generate --out ./textreel-out --generate video
 python -m textreel ui
 python -m textreel doctor
+python -m textreel setup --dry-run
 ```
 
 `--reference` may be repeated. `path:role` sets the role.

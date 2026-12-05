@@ -2,6 +2,8 @@
 
 TextReel is an independent open-source planner for short films. An iOS App Store app also uses the name TextReel (TextReel-Text Video Maker). This project has its own interface and keeps its own branding and assets.
 
+Any agent that can start a local MCP server and read a skill file can install and use TextReel, including Cursor, Claude Code, Codex, Grok Build, and Grok Bot.
+
 TextReel turns an idea and optional reference images into a short-film plan: a script, a storyboard, image prompts, video prompts, and a generation plan that says which shot uses which file.
 
 By default it does not render. `rendered` stays false until a requested image or video file is actually saved. Image and video generation use the official xAI APIs and run only when you ask for them and `XAI_API_KEY` or `GROK_API_KEY` is set. A saved video is one clip for the hero shot, not a cut of the full storyboard.
@@ -67,21 +69,15 @@ Pass `--reference path` or `--reference path:role`. Repeat the flag. A Windows p
 
 ## Agent install
 
-`textreel setup` registers the stdio MCP server with the current Python and copies the skill. Preview first. Writing needs `--yes`.
+Any agent that can start a local stdio server and load a skill file can use TextReel. One command registers the common ones and writes the Grok Bot skill and connector card:
 
 ```bash
-python -m textreel setup \
-  --client cursor \
-  --client claude_code \
-  --client codex \
-  --client grok_build \
-  --dry-run
-
-python -m textreel setup --client cursor --yes
+python -m textreel setup --dry-run
+python -m textreel setup --yes
 python -m textreel doctor
 ```
 
-`--client grok_bot` prints manual steps and writes nothing. See below.
+`--yes` writes the MCP server and the skill for Cursor, Claude Code, Codex, and Grok Build. It also writes the Grok Bot skill and the exact Command card. Repeat `--client` when you want a subset. Writing needs `--yes`. Preview with `--dry-run`. The command does not take an API key.
 
 | Client | What `--yes` writes |
 | --- | --- |
@@ -89,6 +85,7 @@ python -m textreel doctor
 | Claude Code | top-level `mcpServers.textreel` in `~/.claude.json`, plus `~/.claude/skills/textreel/SKILL.md` |
 | Codex | `[mcp_servers.textreel]` in `~/.codex/config.toml`, plus `~/.agents/skills/textreel/SKILL.md` |
 | Grok Build | `[mcp_servers.textreel]` in `~/.grok/config.toml`, plus `~/.agents/skills/textreel/SKILL.md` |
+| Grok Bot | `~/.textreel/grok-bot/SKILL.md` and `~/.textreel/grok-bot/connector.json`, and the same skill at `~/.agents/skills/textreel/SKILL.md` |
 
 The server command is the absolute interpreter and `-m textreel.mcp_server`. Setup backs up an existing file once, as `<name>.textreel-backup`, and leaves other servers in the same file alone. A `textreel` entry that does not point at this project is left in place unless you pass `--force`. Setup refuses to write through a symlink.
 
@@ -104,23 +101,40 @@ Codex and Grok Build can also use their own CLIs (`codex mcp add`, `grok mcp add
 
 The skill source is `textreel/skill/SKILL.md`. The same file is committed at `.agents/skills/textreel/SKILL.md`.
 
-### Grok Bot
+### Any other agent
 
-Grok Bot runs a custom connector on the Bot's computer, which is shared by the bots on the account. TextReel does not write that registration from your laptop.
-
-In the Grok Bot desktop app: Connect apps → Add a custom connector → Command.
-
-Until the packages are published, install this checkout on that computer and use:
+Point the agent's MCP config at this stdio server and give it the skill file:
 
 - Command: `python3`
 - Arguments: `-m`, `textreel.mcp_server`
+- Skill: `textreel/skill/SKILL.md`
 
-After PyPI and npm publication (see [RELEASING.md](RELEASING.md)):
+The tools are `plan_film`, `generate_media`, and `list_providers`. With no `XAI_API_KEY` or `GROK_API_KEY`, they plan only. `rendered` stays false, and the server does not invent an image or a video.
 
-- Command: `npx`
-- Arguments: `-y`, `textreel`, `mcp`
+### Grok Bot
 
-Do not put an API key in the command or the arguments. Set `XAI_API_KEY` or `GROK_API_KEY` in the environment on that computer if you want the planning chat or media generation. The Bot computer does not keep a virtualenv across a reset; `/workspace` is the durable workspace.
+Grok Bot is a first-class client. Its connector runs on the Bot's computer, which the bots on the account share, so the desktop app is where the connector is saved. Setup writes the skill and the card that go into that form. Docs: [Use the computer and apps](https://docs.x.ai/grok-bot/computer-and-apps), [MCP support](https://docs.x.ai/grok-bot/mcp), [Skills and routines](https://docs.x.ai/grok-bot/skills-routines-and-automations).
+
+On the Bot's computer, keep the checkout at `/workspace/textreel`. Files there survive a computer update. A pip install does not, so run it again after Update, Recover, or Reset:
+
+```bash
+python3 -m pip install -e /workspace/textreel
+```
+
+In the Grok Bot desktop app: Connect apps → Add a custom connector → Add plugin.
+
+| Field | Value until the packages are published |
+| --- | --- |
+| Name | `textreel` |
+| Type | Command |
+| Command | `python3` |
+| Arguments | `-m textreel.mcp_server` |
+
+The same computer can use Command `python3` and Arguments `/workspace/textreel/bin/textreel-mcp`. After the PyPI package `textreel` and the npm package `textreel` are published, the other command is Command `npx` and Arguments `-y textreel mcp`.
+
+Ask the Bot to save `textreel/skill/SKILL.md` as a private skill named `textreel`. If a Bot cannot find it, open Connect apps, select the connected count next to the title, and enable the skill under Private skills. When `python -m textreel setup --yes` runs on the Bot's computer and `/workspace` is writable, it also writes `/workspace/textreel/SKILL.md`.
+
+Do not put an API key in the command or the arguments. Set `XAI_API_KEY` or `GROK_API_KEY` in the environment on that computer when you want the planning chat or media generation. With no key, the tools plan only.
 
 ## MCP
 
@@ -204,6 +218,7 @@ app.py               streamlit run app.py
 agent.py             compatibility imports
 tests/               planner, prompt, MCP, CLI, and setup tests
 bin/textreel.js    npm bin; uses a local install, then uvx after PyPI publication
+bin/textreel-mcp    checkout launcher for a Grok Bot Command connector
 .agents/skills/      the same SKILL.md agents can discover in this repo
 ```
 

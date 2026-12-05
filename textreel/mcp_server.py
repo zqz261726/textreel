@@ -33,7 +33,8 @@ INSTRUCTIONS = (
     "Reference images are local file paths. "
     "grok-image calls POST /v1/images/generations or /v1/images/edits. "
     "grok-video calls POST /v1/videos/generations and polls GET /v1/videos/{request_id}. "
-    "Both need XAI_API_KEY or GROK_API_KEY and are used only when generation is requested."
+    "Both need XAI_API_KEY or GROK_API_KEY and are used only when generation is requested. "
+    "Any agent can call these tools, including Grok Bot. With no API key, plan only and leave rendered false."
 )
 
 _ROLE_SCHEMA = {

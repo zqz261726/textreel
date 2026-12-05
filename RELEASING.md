@@ -24,7 +24,7 @@ Re-check PyPI, npm, and GitHub before publishing. The registry check on 2026-12-
 5. Publish the npm package `textreel` from `package.json`. The published tarball only needs `bin/textreel.js`, `README.md`, and `LICENSE`. The bin runs `python -m textreel` when the Python package is installed, and otherwise `uvx --from textreel`.
 6. Smoke the published commands on a clean machine: `npx -y textreel --version` and `npx -y textreel mcp`. Update the README status table if a registry name is unavailable.
 
-Grok Bot's published connector is `npx -y textreel mcp`. Leave the checkout command in the README for people who have not published yet.
+Grok Bot's published connector is Command `npx` and Arguments `-y textreel mcp`. Until then the README Command is `python3` with Arguments `-m textreel.mcp_server`, from a checkout at `/workspace/textreel` on the Bot's computer.
 
 ## Not in this release process
 

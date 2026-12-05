@@ -166,9 +166,15 @@ class ProductTests(unittest.TestCase):
             )
             preview = run_setup(["cursor", "grok_bot"], home=home, dry_run=True, skill=True, force=False)
             self.assertFalse(cursor.with_name("mcp.json.textreel-backup").exists())
-            self.assertEqual(preview["clients"]["grok_bot"]["state"], "manual")
+            self.assertEqual(preview["clients"]["grok_bot"]["state"], "planned")
             self.assertIn("npx", preview["clients"]["grok_bot"]["detail"])
+            self.assertEqual(preview["clients"]["grok_bot"]["connector"]["command"], "python3")
+            self.assertEqual(
+                preview["clients"]["grok_bot"]["connector"]["arguments"],
+                ["-m", "textreel.mcp_server"],
+            )
             self.assertFalse((home / ".cursor" / "skills").exists())
+            self.assertFalse((home / ".textreel").exists())
 
             applied = run_setup(
                 ["cursor", "claude_code", "codex", "grok_build"],
@@ -206,7 +212,7 @@ class ProductTests(unittest.TestCase):
 
             report = run_doctor(home)
             self.assertEqual(report["clients"]["cursor"]["state"], "foreign")
-            self.assertEqual(report["clients"]["grok_bot"]["state"], "manual")
+            self.assertEqual(report["clients"]["grok_bot"]["state"], "missing")
             self.assertEqual(report["skills"][str(skill.parent)]["state"], "aligned")
 
     def test_cli_plan_and_version(self):
@@ -260,6 +266,8 @@ class ProductTests(unittest.TestCase):
         self.assertEqual(repo_skill, skill_text())
         self.assertIn("rendered", repo_skill)
         self.assertIn("plan_film", repo_skill)
+        self.assertIn("Grok Bot", repo_skill)
+        self.assertIn("Any agent", repo_skill)
 
     def test_mcp_reports_a_missing_file_and_an_unconfigured_grok_provider(self):
         missing = handle(
@@ -325,6 +333,64 @@ class ProductTests(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("textreel 0.1.0", completed.stdout)
+
+    def test_grok_bot_setup_writes_a_skill_and_keeps_the_key_out(self):
+        secret = "sk-test-secret-should-not-leak"
+        with TemporaryDirectory() as directory:
+            home = Path(directory)
+            workspace = home / "bot-workspace"
+            workspace.mkdir()
+            with unittest.mock.patch.dict(os.environ, {"XAI_API_KEY": secret, "GROK_API_KEY": secret}):
+                preview = run_setup(["grok_bot"], home=home, dry_run=True, skill=True, force=False, workspace=workspace)
+                self.assertFalse((home / ".textreel").exists())
+                self.assertFalse((workspace / "textreel").exists())
+                applied = run_setup(
+                    ["grok_bot"],
+                    home=home,
+                    dry_run=False,
+                    skill=True,
+                    force=False,
+                    workspace=workspace,
+                )
+            self.assertEqual(applied["clients"]["grok_bot"]["state"], "ready")
+            skill = home / ".textreel" / "grok-bot" / "SKILL.md"
+            card = home / ".textreel" / "grok-bot" / "connector.json"
+            self.assertEqual(skill.read_text(encoding="utf-8"), skill_text())
+            self.assertEqual((workspace / "textreel" / "SKILL.md").read_text(encoding="utf-8"), skill_text())
+            self.assertEqual((home / ".agents" / "skills" / "textreel" / "SKILL.md").read_text(encoding="utf-8"), skill_text())
+            payload = json.loads(card.read_text(encoding="utf-8"))
+            self.assertEqual(payload["command"], "python3")
+            self.assertEqual(payload["arguments"], ["-m", "textreel.mcp_server"])
+            self.assertEqual(payload["published"]["arguments"], ["-y", "textreel", "mcp"])
+            blob = json.dumps(applied) + card.read_text(encoding="utf-8") + skill.read_text(encoding="utf-8")
+            self.assertNotIn(secret, blob)
+            report = run_doctor(home, workspace=workspace)
+            self.assertEqual(report["clients"]["grok_bot"]["state"], "ready")
+            self.assertEqual(report["clients"]["grok_bot"]["workspace_state"], "aligned")
+
+    def test_default_setup_dry_run_includes_grok_bot_and_writes_nothing(self):
+        with TemporaryDirectory() as directory:
+            env = os.environ.copy()
+            env["HOME"] = directory
+            env["PYTHONPATH"] = os.pathsep.join([str(ROOT), site.getusersitepackages()])
+            env.pop("XAI_API_KEY", None)
+            env.pop("GROK_API_KEY", None)
+            completed = subprocess.run(
+                [sys.executable, "-m", "textreel", "setup", "--dry-run"],
+                text=True,
+                capture_output=True,
+                cwd=ROOT,
+                env=env,
+                timeout=30,
+                check=False,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertIn('"grok_bot"', completed.stdout)
+            self.assertIn('"cursor"', completed.stdout)
+            self.assertIn("python3", completed.stderr)
+            self.assertIn("-m textreel.mcp_server", completed.stderr)
+            self.assertFalse((Path(directory) / ".cursor").exists())
+            self.assertFalse((Path(directory) / ".textreel").exists())
 
     def test_provider_list_never_claims_media(self):
         rows = {row["id"]: row for row in provider_status()}

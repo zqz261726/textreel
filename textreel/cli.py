@@ -14,7 +14,7 @@ from textreel.jobs import generate_saved_job, parse_reference_arg, plan_job, ref
 from textreel.keys import redact
 from textreel.xai_media import run_live_probe
 from textreel.mcp_server import main as serve_mcp
-from textreel.setup_cmd import CLIENTS, run_doctor, run_setup
+from textreel.setup_cmd import CLIENTS, grok_bot_workspace, run_doctor, run_setup
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -71,7 +71,13 @@ def main(argv: list[str] | None = None) -> int:
     ui.add_argument("--port", type=int, default=8501)
 
     setup = commands.add_parser("setup", help="register the MCP server and install the skill")
-    setup.add_argument("--client", action="append", choices=CLIENTS, dest="clients", help="repeatable")
+    setup.add_argument(
+        "--client",
+        action="append",
+        choices=CLIENTS,
+        dest="clients",
+        help="repeatable; omit to set up Cursor, Claude Code, Codex, Grok Build, and Grok Bot",
+    )
     setup.add_argument("--dry-run", action="store_true", help="print the plan and write nothing")
     setup.add_argument("--yes", action="store_true", help="write without prompting")
     setup.add_argument("--no-skill", action="store_true")
@@ -94,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "setup":
         return _setup(args)
     if args.command == "doctor":
-        print(json.dumps(run_doctor(Path.home()), indent=2, ensure_ascii=False))
+        print(json.dumps(run_doctor(Path.home(), workspace=grok_bot_workspace()), indent=2, ensure_ascii=False))
         return 0
     parser.print_help()
     return 2
@@ -211,11 +217,7 @@ def _ui(port: int) -> int:
 
 
 def _setup(args: argparse.Namespace) -> int:
-    clients = args.clients or []
-    if not clients:
-        print("textreel setup needs at least one --client", file=sys.stderr)
-        print("clients: " + ", ".join(CLIENTS), file=sys.stderr)
-        return 2
+    clients = args.clients or list(CLIENTS)
     if not args.dry_run and not args.yes:
         print("Refusing to edit agent config without --yes. Re-run with --dry-run to preview.", file=sys.stderr)
         return 2
@@ -226,11 +228,23 @@ def _setup(args: argparse.Namespace) -> int:
             dry_run=args.dry_run,
             skill=not args.no_skill,
             force=args.force,
+            workspace=grok_bot_workspace(),
         )
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
     print(json.dumps(report, indent=2, ensure_ascii=False))
+    grok_bot = report["clients"].get("grok_bot")
+    if grok_bot and grok_bot.get("connector"):
+        connector = grok_bot["connector"]
+        print(
+            "Grok Bot Command connector\n"
+            f"  Name: {connector['name']}\n"
+            f"  Command: {connector['command']}\n"
+            f"  Arguments: {' '.join(connector['arguments'])}\n"
+            f"  Skill: {grok_bot['skill']}",
+            file=sys.stderr,
+        )
     foreign = [name for name, row in report["clients"].items() if row.get("state") == "foreign"]
     if foreign:
         print(

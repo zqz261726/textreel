@@ -1,11 +1,14 @@
 """Register the local MCP server and install the TextReel skill.
 
-Grok Bot is documented, not written: its connector lives on the Bot's computer.
+One setup covers Cursor, Claude Code, Codex, Grok Build, and Grok Bot.
+Grok Bot's connector is saved in the desktop app and runs on the Bot's computer.
+Setup writes the skill and the exact command card. It does not put a key in either.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -14,6 +17,8 @@ from textreel import __version__
 CLIENTS = ("cursor", "claude_code", "codex", "grok_build", "grok_bot")
 WRITABLE = ("cursor", "claude_code", "codex", "grok_build")
 SERVER_NAME = "textreel"
+WORKSPACE_DIR = Path("/workspace")
+WORKSPACE_CHECKOUT = WORKSPACE_DIR / "textreel"
 
 
 def launch_command() -> list[str]:
@@ -24,6 +29,60 @@ def skill_text() -> str:
     return (Path(__file__).resolve().parent / "skill" / "SKILL.md").read_text(encoding="utf-8")
 
 
+def grok_bot_dir(home: Path) -> Path:
+    return home / ".textreel" / "grok-bot"
+
+
+def grok_bot_connector() -> dict:
+    """Exact Command connector. The key stays out of the command and the arguments."""
+    return {
+        "name": SERVER_NAME,
+        "type": "command",
+        "command": "python3",
+        "arguments": ["-m", "textreel.mcp_server"],
+        "install": "python3 -m pip install -e /workspace/textreel",
+        "workspace_script": {
+            "command": "python3",
+            "arguments": ["/workspace/textreel/bin/textreel-mcp"],
+        },
+        "published": {
+            "command": "npx",
+            "arguments": ["-y", "textreel", "mcp"],
+        },
+    }
+
+
+def grok_bot_instructions() -> str:
+    connector = grok_bot_connector()
+    args = " ".join(connector["arguments"])
+    published = " ".join(connector["published"]["arguments"])
+    script_args = " ".join(connector["workspace_script"]["arguments"])
+    return (
+        "Grok Bot runs this connector on the Bot's computer, which is shared by the bots on the account. "
+        "In the desktop app, open Connect apps, choose Add a custom connector, set Type to Command, "
+        f"set Name to {connector['name']}, set Command to {connector['command']}, "
+        f"set Arguments to {args}, and choose Add plugin. "
+        f"On that computer, put this checkout at /workspace/textreel and run `{connector['install']}` first. "
+        f"The same server can be started with Command python3 and Arguments {script_args}. "
+        "After the PyPI package textreel and the npm package textreel are published, "
+        f"Command npx with Arguments {published} is the other command. "
+        "The skill file is textreel/skill/SKILL.md. Ask the Bot to save that file as a private skill named textreel, "
+        "and enable it under Connect apps, Private skills, if a Bot does not find it. "
+        "Do not put an API key in the command, the arguments, or the skill. "
+        "With no key the tools plan only and rendered stays false. "
+        "A pip install on the Bot's computer is removed by Update, Recover, or Reset; the files in /workspace stay, so run the install again."
+    )
+
+
+def grok_bot_workspace() -> Path | None:
+    path = WORKSPACE_DIR
+    if path.is_symlink() or not path.is_dir():
+        return None
+    if not os.access(path, os.W_OK):
+        return None
+    return path
+
+
 def run_setup(
     clients: list[str],
     *,
@@ -31,6 +90,7 @@ def run_setup(
     dry_run: bool,
     skill: bool,
     force: bool,
+    workspace: Path | None = None,
 ) -> dict:
     unknown = [name for name in clients if name not in CLIENTS]
     if unknown:
@@ -46,11 +106,8 @@ def run_setup(
     }
     for name in clients:
         if name == "grok_bot":
-            plan["clients"][name] = {
-                "state": "manual",
-                "detail": grok_bot_instructions(),
-            }
-            plan["manual"].append(grok_bot_instructions())
+            plan["clients"][name] = _setup_grok_bot(home, dry_run=dry_run, skill=skill, workspace=workspace)
+            plan["manual"].append(plan["clients"][name]["detail"])
             continue
         target = _client_target(home, name)
         current = _read_registration(target, name)
@@ -73,7 +130,7 @@ def run_setup(
                 else:
                     _install_skill(destination)
                     plan["skills"][key] = "installed"
-    if skill and any(name in WRITABLE for name in clients):
+    if skill and (any(name in WRITABLE for name in clients) or "grok_bot" in clients):
         shared = home / ".agents" / "skills" / SERVER_NAME
         key = str(shared)
         if dry_run:
@@ -84,12 +141,12 @@ def run_setup(
     return plan
 
 
-def run_doctor(home: Path) -> dict:
+def run_doctor(home: Path, workspace: Path | None = None) -> dict:
     command = launch_command()
     report: dict = {"version": __version__, "command": command, "clients": {}, "skills": {}}
     for name in CLIENTS:
         if name == "grok_bot":
-            report["clients"][name] = {"state": "manual", "detail": grok_bot_instructions()}
+            report["clients"][name] = _observe_grok_bot(home, workspace)
             continue
         target = _client_target(home, name)
         observed = _read_registration(target, name)
@@ -107,20 +164,74 @@ def run_doctor(home: Path) -> dict:
         else:
             state = "aligned" if skill_file.read_text(encoding="utf-8") == skill_text() else "stale"
         report["skills"][str(destination)] = {"state": state, "path": str(skill_file)}
+    bundle = grok_bot_dir(home) / "SKILL.md"
+    report["skills"][str(bundle.parent)] = _skill_state(bundle)
+    if workspace is not None:
+        report["skills"][str(workspace / "textreel")] = _skill_state(workspace / "textreel" / "SKILL.md")
     return report
 
 
-def grok_bot_instructions() -> str:
-    return (
-        "Grok Bot runs a custom connector on the Bot's computer, not on this machine. "
-        "TextReel setup does not write a Grok Bot registration. "
-        "In the Grok Bot desktop app, open Connect apps, choose Add a custom connector, "
-        "name it textreel, choose Command, and after the packages are published use "
-        "command `npx` with arguments `-y`, `textreel`, `mcp`. "
-        "From a checkout on that computer, install with `python -m pip install -e .` and use "
-        "command `python3` with arguments `-m`, `textreel.mcp_server`. "
-        "Do not put API keys in the command or its arguments."
-    )
+def _setup_grok_bot(home: Path, *, dry_run: bool, skill: bool, workspace: Path | None) -> dict:
+    bundle = grok_bot_dir(home)
+    row = {
+        "state": "planned" if dry_run else "ready",
+        "detail": grok_bot_instructions(),
+        "connector": grok_bot_connector(),
+        "skill": str(bundle / "SKILL.md"),
+        "desktop": "Connect apps → Add a custom connector → Command → Add plugin",
+    }
+    if dry_run or not skill:
+        if not dry_run:
+            row["state"] = "ready" if (bundle / "SKILL.md").is_file() else "missing"
+        return row
+    _install_skill(bundle)
+    _write_connector_card(bundle / "connector.json")
+    if workspace is not None:
+        destination = workspace / "textreel"
+        _install_skill(destination)
+        _write_connector_card(destination / "connector.json")
+        row["workspace_skill"] = str(destination / "SKILL.md")
+    return row
+
+
+def _observe_grok_bot(home: Path, workspace: Path | None) -> dict:
+    bundle = grok_bot_dir(home)
+    skill_file = bundle / "SKILL.md"
+    observed = _skill_state(skill_file)
+    state = observed["state"]
+    if state == "aligned":
+        state = "ready"
+    row = {
+        "state": state,
+        "detail": grok_bot_instructions(),
+        "connector": grok_bot_connector(),
+        "skill": str(skill_file),
+        "desktop": "Connect apps → Add a custom connector → Command → Add plugin",
+    }
+    if workspace is not None:
+        row["workspace_skill"] = str(workspace / "textreel" / "SKILL.md")
+        row["workspace_state"] = _skill_state(workspace / "textreel" / "SKILL.md")["state"]
+    return row
+
+
+def _skill_state(skill_file: Path) -> dict:
+    destination = skill_file.parent
+    if _is_symlink(skill_file) or _is_symlink(destination):
+        state = "unmanaged"
+    elif not skill_file.is_file():
+        state = "missing"
+    else:
+        state = "aligned" if skill_file.read_text(encoding="utf-8") == skill_text() else "stale"
+    return {"state": state, "path": str(skill_file)}
+
+
+def _write_connector_card(path: Path) -> None:
+    if _is_symlink(path):
+        raise ValueError(f"refusing to write through a symlink: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = grok_bot_connector()
+    text = json.dumps(payload, indent=2) + "\n"
+    path.write_text(text, encoding="utf-8")
 
 
 def _client_target(home: Path, name: str) -> Path:

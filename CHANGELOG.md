@@ -9,5 +9,5 @@
 - `textreel live-test` runs one low-quality image and one 1-second `grok-imagine-video-1.5-lite` clip. It reads `XAI_API_KEY` or `GROK_API_KEY` from the environment and does not print the key.
 - CLI: `textreel plan`, `textreel mcp`, `textreel ui`, `textreel setup`, `textreel doctor`.
 - Stdio MCP server for the legacy initialize handshake and the 2026-07-28 `_meta` revision. Tools: `plan_film`, `generate_media`, `list_providers`.
-- Setup registers Cursor, Claude Code, Codex, and Grok Build, and installs the `textreel` skill. Grok Bot stays a manual command connector.
+- `textreel setup --yes` registers Cursor, Claude Code, Codex, and Grok Build, and writes the Grok Bot skill plus the exact Command connector. Any agent that can start the stdio server and read the skill can plan. Grok Bot is called out with the desktop form fields. No API key goes in the command.
 - Public names, not published in this version: display name TextReel, Python package and import `textreel`, npm package and binary `textreel`, GitHub repository `textreel`. The product was renamed from its earlier working name. An iOS app already uses the display name; this planner keeps its own branding.
