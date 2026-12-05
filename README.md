@@ -153,6 +153,24 @@ python -m shotwright mcp
 
 The key is sent only as an `Authorization` header. It is stripped from error text. Docs: [image generation](https://docs.x.ai/developers/model-capabilities/images/generation), [video generation](https://docs.x.ai/developers/model-capabilities/video/generation), [image-to-video](https://docs.x.ai/developers/model-capabilities/video/image-to-video), [reference-to-video](https://docs.x.ai/developers/model-capabilities/video/reference-to-video).
 
+## Live check
+
+Run this on a machine where `XAI_API_KEY` or `GROK_API_KEY` is already in the environment. The command reads that variable and does not accept the key as an argument. It does not print the key.
+
+```bash
+export XAI_API_KEY=...   # official name; GROK_API_KEY works if XAI_API_KEY is unset
+python -m shotwright live-test --out ./shotwright-live
+```
+
+That makes two calls:
+
+- one image, `POST /v1/images/generations`, model `grok-imagine-image-2.0`, `quality` `low`, `resolution` `1k`
+- one video, `POST /v1/videos/generations` then `GET /v1/videos/{request_id}`, model `grok-imagine-video-1.5-lite`, `duration` 1, `resolution` `480p`
+
+Files: `shotwright-live/live-image.jpg` (or `.png`), `shotwright-live/live-video.mp4`, and `shotwright-live/manifest.json`. `rendered: true` means those files were saved. `--image-only` or `--video-only` skips the other call. Exit 2 means no key. Exit 1 means a call failed and nothing was invented in its place.
+
+Docs: [quickstart](https://docs.x.ai/developers/quickstart), [image generation](https://docs.x.ai/developers/model-capabilities/images/generation), [video generation](https://docs.x.ai/developers/model-capabilities/video/generation).
+
 ## Tests
 
 ```bash

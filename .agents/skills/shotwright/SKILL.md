@@ -71,7 +71,7 @@ After the Python package `shotwright` is on PyPI and the npm package `shotwright
 ## Rules
 
 - Reference images are files on the computer running Shotwright. Pass paths. Do not paste image bytes into the chat.
-- Do not put API keys in tool arguments, shell commands, or MCP config.
+- Do not put API keys in tool arguments, shell commands, or MCP config. Do not ask the user to paste a key. The live check is `python -m shotwright live-test`, which reads `XAI_API_KEY` or `GROK_API_KEY` from the environment.
 - If the user wants a finished video and `video_rendered` is false, say the plan was kept and no video file was saved.
 - If `video_rendered` is true, give the mp4 path and say it is the hero shot, not a cut of every shot.
 - The Streamlit page (`shotwright ui` or `streamlit run app.py`) runs the same planner. Uploads there are session files, not a render.

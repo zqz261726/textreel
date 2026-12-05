@@ -15,7 +15,8 @@ from tempfile import TemporaryDirectory
 
 from shotwright.jobs import plan_job, references_from_specs
 from shotwright.mcp_server import handle
-from shotwright.xai_media import hero_shot, render_workflow, video_request
+from shotwright.cli import main as cli_main
+from shotwright.xai_media import LIVE_VIDEO_MODEL, hero_shot, render_workflow, run_live_probe, video_request
 
 PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -348,6 +349,107 @@ class MediaTests(unittest.TestCase):
         self.assertEqual(payload["generation_status"], "failed")
         self.assertIn("XAI_API_KEY", payload["message"])
         self.assertIn("workflow", payload)
+
+
+class LiveProbeTests(unittest.TestCase):
+    def test_live_probe_without_a_key_does_not_call_http(self):
+        with TemporaryDirectory() as directory:
+            transport = Scripted([])
+            with unittest.mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("XAI_API_KEY", None)
+                os.environ.pop("GROK_API_KEY", None)
+                report = run_live_probe(Path(directory), transport=transport)
+            manifest = (Path(directory) / "manifest.json").read_text(encoding="utf-8")
+        self.assertEqual(transport.calls, [])
+        self.assertFalse(report["rendered"])
+        self.assertEqual(report["key_source"], "")
+        self.assertIn("XAI_API_KEY", report["error"])
+        self.assertIn("GROK_API_KEY", report["error"])
+        self.assertIn("arguments", report["error"])
+        self.assertIn('"rendered": false', manifest)
+
+    def test_mocked_live_probe_saves_one_image_and_one_short_video(self):
+        with TemporaryDirectory() as directory:
+            encoded = base64.b64encode(PNG).decode("ascii")
+            transport = Scripted(
+                [
+                    (200, {"data": [{"b64_json": encoded, "mime_type": "image/png"}]}),
+                    (200, {"request_id": "live-1"}),
+                    (
+                        200,
+                        {
+                            "status": "done",
+                            "video": {"url": "https://vidgen.x.ai/example/live.mp4", "duration": 1},
+                        },
+                    ),
+                    (200, b"live-mp4"),
+                ]
+            )
+            with unittest.mock.patch.dict(os.environ, {"GROK_API_KEY": SECRET}, clear=False):
+                os.environ.pop("XAI_API_KEY", None)
+                report = run_live_probe(Path(directory), transport=transport)
+            image_body = json.loads(transport.calls[0][3])
+            video_body = json.loads(transport.calls[1][3])
+            manifest = (Path(directory) / "manifest.json").read_text(encoding="utf-8")
+            self.assertTrue(report["rendered"])
+            self.assertEqual(report["key_source"], "GROK_API_KEY")
+            self.assertEqual(Path(report["image_path"]).read_bytes(), PNG)
+            self.assertEqual(Path(report["video_path"]).read_bytes(), b"live-mp4")
+            self.assertNotIn(SECRET, manifest)
+            self.assertNotIn(SECRET, image_body["prompt"] + video_body["prompt"])
+        self.assertTrue(transport.calls[0][1].endswith("/images/generations"))
+        self.assertEqual(image_body["model"], "grok-imagine-image-2.0")
+        self.assertEqual(image_body["quality"], "low")
+        self.assertEqual(image_body["resolution"], "1k")
+        self.assertEqual(image_body["n"], 1)
+        self.assertEqual(image_body["response_format"], "b64_json")
+        self.assertEqual(image_body["aspect_ratio"], "1:1")
+        self.assertEqual(transport.calls[0][2]["Authorization"], f"Bearer {SECRET}")
+        self.assertTrue(transport.calls[1][1].endswith("/videos/generations"))
+        self.assertEqual(video_body["model"], LIVE_VIDEO_MODEL)
+        self.assertEqual(video_body["duration"], 1)
+        self.assertEqual(video_body["resolution"], "480p")
+        self.assertEqual(video_body["aspect_ratio"], "16:9")
+        self.assertNotIn("reference_images", video_body)
+        self.assertNotIn(SECRET, transport.calls[1][3].decode("utf-8"))
+        self.assertEqual(transport.calls[3][2], {})
+
+    def test_live_probe_failure_redacts_the_key(self):
+        with TemporaryDirectory() as directory:
+            transport = Scripted([(400, {"error": {"message": f"rejected {SECRET}"}})])
+            with unittest.mock.patch.dict(os.environ, {"XAI_API_KEY": SECRET}, clear=False):
+                os.environ.pop("GROK_API_KEY", None)
+                report = run_live_probe(Path(directory), image=True, video=False, transport=transport)
+            manifest = (Path(directory) / "manifest.json").read_text(encoding="utf-8")
+        self.assertFalse(report["rendered"])
+        self.assertFalse(report["image_rendered"])
+        self.assertEqual(report["key_source"], "XAI_API_KEY")
+        self.assertNotIn(SECRET, report["error"])
+        self.assertIn("***", report["error"])
+        self.assertNotIn(SECRET, manifest)
+        self.assertEqual(len(transport.calls), 1)
+
+    def test_cli_live_test_without_a_key_exits_cleanly(self):
+        with TemporaryDirectory() as directory:
+            env = os.environ.copy()
+            env.pop("XAI_API_KEY", None)
+            env.pop("GROK_API_KEY", None)
+            completed = subprocess.run(
+                [sys.executable, "-m", "shotwright", "live-test", "--out", directory],
+                text=True,
+                capture_output=True,
+                cwd=ROOT,
+                env=env,
+                timeout=30,
+                check=False,
+            )
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertIn("key_source: unset", completed.stdout)
+        self.assertIn("rendered: false", completed.stdout)
+        self.assertIn("XAI_API_KEY", completed.stderr)
+        self.assertNotIn("Bearer", completed.stdout + completed.stderr)
+        code = cli_main(["live-test", "--image-only", "--video-only"])
+        self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":

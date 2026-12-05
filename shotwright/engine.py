@@ -1,8 +1,8 @@
 """Agent 核心。
 
 默认用本地规划器，根据想法和参考图写出剧本、分镜和提示词。
-配置了 GROK_API_KEY 时，才会把同一套提示词和参考图发给 Grok 的对话接口。
-那个接口只负责规划。这里没有视频生成调用。
+配置了 XAI_API_KEY 或 GROK_API_KEY 时，才会把同一套提示词和参考图发给 Grok 的对话接口。
+那个接口只负责规划。图像和视频请求在 shotwright.xai_media。
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from shotwright.keys import planning_api_key
+from shotwright.keys import planning_api_key, redact
 
 from shotwright.models import ReferenceImage, Shot, Workflow
 from shotwright.prompts import (
@@ -1091,10 +1091,7 @@ def _message_text(content: object) -> str:
 
 
 def _safe_error(exc: BaseException) -> str:
-    text = str(exc)
-    secret = os.getenv("GROK_API_KEY", "")
-    if secret:
-        text = text.replace(secret, "***")
+    text = redact(str(exc))
     text = re.sub(r"Bearer\s+\S+", "Bearer ***", text)
     return text[:300]
 

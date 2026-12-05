@@ -36,6 +36,10 @@ from shotwright.models import MediaFile, MediaReport, ReferenceImage, Shot, Work
 
 IMAGE_MODEL = "grok-imagine-image-2.0"
 VIDEO_MODEL = "grok-imagine-video-1.5"
+LIVE_VIDEO_MODEL = "grok-imagine-video-1.5-lite"
+LIVE_IMAGE_PROMPT = "A single ceramic cup on a wooden table, soft daylight, no text"
+LIVE_VIDEO_PROMPT = "A ceramic cup on a wooden table. The curtain behind it moves slightly. Camera locked. No text."
+LIVE_VIDEO_SECONDS = 1
 IMAGE_ASPECTS = {
     "1:1",
     "16:9",
@@ -195,11 +199,19 @@ def hero_shot(workflow: Workflow) -> Shot:
     return workflow.shots[0]
 
 
-def image_request(prompt: str, references: list[ReferenceImage], *, model: str) -> tuple[str, dict]:
+def image_request(
+    prompt: str,
+    references: list[ReferenceImage],
+    *,
+    model: str,
+    quality: str | None = None,
+    resolution: str | None = None,
+    aspect_ratio: str | None = None,
+) -> tuple[str, dict]:
     """Return ``(path, body)`` for either generations or edits."""
-    quality = _choice("GROK_IMAGE_QUALITY", "low", QUALITIES)
-    resolution = _choice("GROK_IMAGE_RESOLUTION", "1k", IMAGE_RESOLUTIONS)
-    aspect = _choice("GROK_IMAGE_ASPECT_RATIO", "16:9", IMAGE_ASPECTS)
+    quality = _pinned(quality, "GROK_IMAGE_QUALITY", "low", QUALITIES)
+    resolution = _pinned(resolution, "GROK_IMAGE_RESOLUTION", "1k", IMAGE_RESOLUTIONS)
+    aspect = _pinned(aspect_ratio, "GROK_IMAGE_ASPECT_RATIO", "16:9", IMAGE_ASPECTS)
     body: dict = {
         "model": model,
         "prompt": prompt,
@@ -227,10 +239,12 @@ def video_request(
     model: str,
     duration: int,
     still: Path | None,
+    resolution: str | None = None,
+    aspect_ratio: str | None = None,
 ) -> dict:
     """Body for POST /v1/videos/generations."""
     kept, _dropped = _limit_references(references, VIDEO_REFERENCE_LIMIT)
-    resolution = _choice("GROK_VIDEO_RESOLUTION", "480p", VIDEO_RESOLUTIONS)
+    resolution = _pinned(resolution, "GROK_VIDEO_RESOLUTION", "480p", VIDEO_RESOLUTIONS)
     if kept and resolution == "1080p":
         # Reference-to-video on grok-imagine-video-1.5 stops at 720p.
         resolution = "720p"
@@ -246,10 +260,140 @@ def video_request(
         body["image"] = {"url": _data_uri_path(still, mime)}
     if kept:
         body["reference_images"] = [{"url": _data_uri(ref)} for ref in kept]
-        body["aspect_ratio"] = _choice("GROK_VIDEO_ASPECT_RATIO", "16:9", VIDEO_ASPECTS)
+        body["aspect_ratio"] = _pinned(aspect_ratio, "GROK_VIDEO_ASPECT_RATIO", "16:9", VIDEO_ASPECTS)
     elif still is None:
-        body["aspect_ratio"] = _choice("GROK_VIDEO_ASPECT_RATIO", "16:9", VIDEO_ASPECTS)
+        body["aspect_ratio"] = _pinned(aspect_ratio, "GROK_VIDEO_ASPECT_RATIO", "16:9", VIDEO_ASPECTS)
     return body
+
+
+def key_source_name() -> str:
+    """Which environment variable supplied the key. Never the key itself."""
+    planning_api_key()
+    if os.getenv("XAI_API_KEY", "").strip():
+        return "XAI_API_KEY"
+    if os.getenv("GROK_API_KEY", "").strip():
+        return "GROK_API_KEY"
+    return ""
+
+
+def run_live_probe(
+    output_dir: Path,
+    *,
+    image: bool = True,
+    video: bool = True,
+    transport: Transport | None = None,
+    sleep: Callable[[float], None] | None = None,
+    clock: Callable[[], float] | None = None,
+    timeout_seconds: float = 300,
+    poll_interval: float = 5,
+) -> dict:
+    """One cheap image and/or a 1-second video. The key stays in the header.
+
+    Image settings are pinned to ``quality=low`` and ``resolution=1k``.
+    Video uses ``grok-imagine-video-1.5-lite`` at ``480p`` for 1 second, the
+    lowest documented duration and the lower-priced video model.
+    """
+    if not image and not video:
+        raise ValueError("live probe needs an image, a video, or both")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    source = key_source_name()
+    report: dict = {
+        "key_source": source,
+        "rendered": False,
+        "image_rendered": False,
+        "video_rendered": False,
+        "image_path": "",
+        "video_path": "",
+        "image_model": IMAGE_MODEL,
+        "video_model": LIVE_VIDEO_MODEL,
+        "video_seconds": LIVE_VIDEO_SECONDS,
+        "error": "",
+    }
+    key = planning_api_key()
+    if not key:
+        report["error"] = (
+            "Set XAI_API_KEY or GROK_API_KEY in the environment. "
+            "The live test does not read a key from arguments or files you pass on the command line."
+        )
+        _write_probe_manifest(output_dir, report)
+        return report
+
+    caller = transport or urllib_transport
+    pause = sleep or time.sleep
+    now = clock or time.monotonic
+    base = (os.getenv("GROK_BASE_URL") or "https://api.x.ai/v1").rstrip("/")
+    errors: list[str] = []
+
+    if image:
+        try:
+            path, body = image_request(
+                LIVE_IMAGE_PROMPT,
+                [],
+                model=IMAGE_MODEL,
+                quality="low",
+                resolution="1k",
+                aspect_ratio="1:1",
+            )
+            status, payload = _post_json(caller, f"{base}{path}", key, body)
+            if status >= 400:
+                raise MediaCallError(_http_error(status, payload))
+            data = _json_object(payload)
+            if "data" not in data and data.get("request_id"):
+                data = _poll_image(caller, base, key, str(data["request_id"]))
+            raw, suffix = _decode_image(_first_image(data), caller)
+            destination = output_dir / f"live-image{suffix}"
+            destination.write_bytes(raw)
+            report["image_path"] = str(destination)
+            report["image_rendered"] = True
+        except MediaCallError as exc:
+            errors.append(f"image: {exc}")
+
+    if video:
+        try:
+            body = video_request(
+                LIVE_VIDEO_PROMPT,
+                [],
+                model=LIVE_VIDEO_MODEL,
+                duration=LIVE_VIDEO_SECONDS,
+                still=None,
+                resolution="480p",
+                aspect_ratio="16:9",
+            )
+            status, payload = _post_json(caller, f"{base}/videos/generations", key, body)
+            if status >= 400:
+                raise MediaCallError(_http_error(status, payload))
+            started = _json_object(payload)
+            request_id = started.get("request_id")
+            if not isinstance(request_id, str) or not request_id:
+                raise MediaCallError("video response did not include request_id")
+            file_body, seconds = _await_video(
+                caller,
+                base,
+                key,
+                request_id,
+                pause=pause,
+                now=now,
+                timeout_seconds=timeout_seconds,
+                poll_interval=poll_interval,
+                fallback_seconds=body["duration"],
+            )
+            destination = output_dir / "live-video.mp4"
+            destination.write_bytes(file_body)
+            report["video_path"] = str(destination)
+            report["video_seconds"] = seconds
+            report["video_rendered"] = True
+        except MediaCallError as exc:
+            errors.append(f"video: {exc}")
+
+    report["error"] = redact(" ".join(errors))
+    report["rendered"] = (not image or report["image_rendered"]) and (not video or report["video_rendered"])
+    _write_probe_manifest(output_dir, report)
+    return report
+
+
+def _write_probe_manifest(output_dir: Path, report: dict) -> None:
+    text = json.dumps(report, indent=2) + "\n"
+    (output_dir / "manifest.json").write_text(redact(text), encoding="utf-8")
 
 
 def bind_prompt(base: str, references: list[ReferenceImage], *, limit: int) -> str:
@@ -329,6 +473,34 @@ def _generate_shot_video(
     request_id = started.get("request_id")
     if not isinstance(request_id, str) or not request_id:
         raise MediaCallError("video response did not include request_id")
+    file_body, saved_seconds = _await_video(
+        caller,
+        base,
+        key,
+        request_id,
+        pause=pause,
+        now=now,
+        timeout_seconds=timeout_seconds,
+        poll_interval=poll_interval,
+        fallback_seconds=body["duration"],
+    )
+    destination = media_dir / f"shot-{shot.id:02d}.mp4"
+    destination.write_bytes(file_body)
+    return destination, saved_seconds
+
+
+def _await_video(
+    caller: Transport,
+    base: str,
+    key: str,
+    request_id: str,
+    *,
+    pause: Callable[[float], None],
+    now: Callable[[], float],
+    timeout_seconds: float,
+    poll_interval: float,
+    fallback_seconds: int,
+) -> tuple[bytes, int]:
     deadline = now() + timeout_seconds
     while True:
         polled, poll_body = caller(
@@ -351,11 +523,9 @@ def _generate_shot_video(
             file_status, file_body = caller("GET", url, {}, None)
             if file_status >= 400 or not file_body:
                 raise MediaCallError(_http_error(file_status, file_body))
-            destination = media_dir / f"shot-{shot.id:02d}.mp4"
-            destination.write_bytes(file_body)
             seconds = video.get("duration")
-            saved_seconds = int(seconds) if isinstance(seconds, int) else body["duration"]
-            return destination, saved_seconds
+            saved_seconds = int(seconds) if isinstance(seconds, int) else fallback_seconds
+            return file_body, saved_seconds
         if state in {"failed", "expired"}:
             raise MediaCallError(_failure_message(result))
         if now() >= deadline:
@@ -507,6 +677,14 @@ def _choice(env_name: str, default: str, allowed: set[str]) -> str:
     if value not in allowed:
         raise MediaCallError(f"{env_name} must be one of {', '.join(sorted(allowed))}")
     return value
+
+
+def _pinned(explicit: str | None, env_name: str, default: str, allowed: set[str]) -> str:
+    if explicit is None:
+        return _choice(env_name, default, allowed)
+    if explicit not in allowed:
+        raise MediaCallError(f"{env_name} must be one of {', '.join(sorted(allowed))}")
+    return explicit
 
 
 def _language(workflow: Workflow) -> str:

@@ -11,6 +11,8 @@ from pathlib import Path
 
 from shotwright import __version__
 from shotwright.jobs import generate_saved_job, parse_reference_arg, plan_job, references_from_specs
+from shotwright.keys import redact
+from shotwright.xai_media import run_live_probe
 from shotwright.mcp_server import main as serve_mcp
 from shotwright.setup_cmd import CLIENTS, run_doctor, run_setup
 
@@ -18,7 +20,7 @@ from shotwright.setup_cmd import CLIENTS, run_doctor, run_setup
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="shotwright",
-        description="Plan a short film from an idea and reference images. Does not render video.",
+        description="Plan a short film, and optionally generate images or a video clip with xAI.",
     )
     parser.add_argument("--version", action="version", version=f"shotwright {__version__}")
     commands = parser.add_subparsers(dest="command")
@@ -50,6 +52,19 @@ def main(argv: list[str] | None = None) -> int:
     generate.add_argument("--generate", choices=["images", "video", "both"], required=True)
     generate.add_argument("--json", action="store_true", help="print the workflow JSON to stdout")
 
+    live = commands.add_parser(
+        "live-test",
+        help="one inexpensive live image and a 1-second video, using the key already in the environment",
+    )
+    live.add_argument(
+        "--out",
+        type=Path,
+        default=Path("shotwright-live"),
+        help="directory for live-image, live-video.mp4, and manifest.json",
+    )
+    live.add_argument("--image-only", action="store_true", help="skip the video call")
+    live.add_argument("--video-only", action="store_true", help="skip the image call")
+
     commands.add_parser("mcp", help="run the MCP server on stdin/stdout")
 
     ui = commands.add_parser("ui", help="open the local Shotwright page")
@@ -70,6 +85,8 @@ def main(argv: list[str] | None = None) -> int:
         return _plan(args)
     if args.command == "generate":
         return _generate(args)
+    if args.command == "live-test":
+        return _live_test(args)
     if args.command == "mcp":
         return serve_mcp()
     if args.command == "ui":
@@ -140,6 +157,33 @@ def _print_workflow(workflow, output, *, as_json: bool, generate: str) -> int:
     if media and media.error and not rendered:
         print(media.error, file=sys.stderr)
     if generate != "none" and not rendered:
+        return 1
+    return 0
+
+
+def _live_test(args: argparse.Namespace) -> int:
+    if args.image_only and args.video_only:
+        print("Choose --image-only or --video-only, not both.", file=sys.stderr)
+        return 2
+    report = run_live_probe(
+        args.out,
+        image=not args.video_only,
+        video=not args.image_only,
+    )
+    print(f"key_source: {report['key_source'] or 'unset'}")
+    print(f"rendered: {str(report['rendered']).lower()}")
+    print(f"image_rendered: {str(report['image_rendered']).lower()}")
+    print(f"video_rendered: {str(report['video_rendered']).lower()}")
+    if report["image_path"]:
+        print(f"image: {report['image_path']}")
+    if report["video_path"]:
+        print(f"video: {report['video_path']}")
+    print(f"wrote: {args.out / 'manifest.json'}")
+    if report["error"]:
+        print(redact(report["error"]), file=sys.stderr)
+    if not report["key_source"]:
+        return 2
+    if not report["rendered"]:
         return 1
     return 0
 
