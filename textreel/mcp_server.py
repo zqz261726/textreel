@@ -1,10 +1,10 @@
-"""Stdio MCP server for Shotwright.
+"""Stdio MCP server for TextReel.
 
 Speaks the modern MCP revision (2026-07-28: per-request ``_meta``, ``server/discover``)
 and the legacy initialize handshake (2025-11-25) so current coding agents can connect.
 Stdout is JSON-RPC only. Logs go to stderr.
 
-This server plans. It does not render images or video.
+This server plans by default. It saves images or video only when generate is requested and the xAI call succeeds.
 """
 
 from __future__ import annotations
@@ -14,17 +14,17 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
-from shotwright import __version__
-from shotwright.engine import _safe_error
-from shotwright.jobs import generate_saved_job, job_summary, parse_reference_arg, plan_job, references_from_specs
-from shotwright.providers import provider_status
+from textreel import __version__
+from textreel.engine import _safe_error
+from textreel.jobs import generate_saved_job, job_summary, parse_reference_arg, plan_job, references_from_specs
+from textreel.providers import provider_status
 
 PROTOCOL_MODERN = "2026-07-28"
 PROTOCOL_LEGACY = "2025-11-25"
 SUPPORTED_VERSIONS = [PROTOCOL_MODERN, PROTOCOL_LEGACY]
-SERVER_INFO = {"name": "shotwright", "version": __version__}
+SERVER_INFO = {"name": "textreel", "version": __version__}
 INSTRUCTIONS = (
-    "Shotwright turns an idea and optional reference images into a script, a storyboard, "
+    "TextReel turns an idea and optional reference images into a script, a storyboard, "
     "image prompts, video prompts, and a generation plan. "
     "Call plan_film. Leave generate unset, or set it to none, to plan only. "
     "rendered is true only when the requested image or video files were saved. "
@@ -93,7 +93,7 @@ TOOLS: list[dict[str, Any]] = [
                 "provider": {
                     "type": "string",
                     "enum": ["auto", "local", "grok"],
-                    "description": "auto uses Grok only when GROK_API_KEY is set, and otherwise the local planner.",
+                    "description": "auto uses Grok only when XAI_API_KEY or GROK_API_KEY is set, and otherwise the local planner.",
                 },
                 "output_dir": {
                     "type": "string",
@@ -358,7 +358,7 @@ def _write(outgoing: TextIO, payload: dict) -> None:
 
 
 def main() -> int:
-    print(f"shotwright mcp {__version__} on stderr; stdout is JSON-RPC", file=sys.stderr)
+    print(f"textreel mcp {__version__} on stderr; stdout is JSON-RPC", file=sys.stderr)
     serve()
     return 0
 

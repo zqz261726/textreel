@@ -30,9 +30,9 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
-from shotwright.engine import detect_language
-from shotwright.keys import planning_api_key, redact
-from shotwright.models import MediaFile, MediaReport, ReferenceImage, Shot, Workflow
+from textreel.engine import detect_language
+from textreel.keys import planning_api_key, redact
+from textreel.models import MediaFile, MediaReport, ReferenceImage, Shot, Workflow
 
 IMAGE_MODEL = "grok-imagine-image-2.0"
 VIDEO_MODEL = "grok-imagine-video-1.5"

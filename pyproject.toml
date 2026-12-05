@@ -3,13 +3,13 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "shotwright"
+name = "textreel"
 version = "0.1.0"
-description = "Plan a short film from an idea and reference images. Script, storyboard, prompts, and a generation plan. No video is rendered."
+description = "Plan a short film from an idea and reference images. Script, storyboard, prompts, and a generation plan. Images or a hero-shot video are saved only when generation is requested and the xAI call succeeds."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-authors = [{ name = "Shotwright contributors" }]
+authors = [{ name = "TextReel contributors" }]
 keywords = ["storyboard", "mcp", "prompts", "previsualization"]
 dependencies = [
   "pydantic>=2.9",
@@ -20,10 +20,10 @@ dependencies = [
 ui = ["streamlit>=1.39"]
 
 [project.scripts]
-shotwright = "shotwright.cli:main"
+textreel = "textreel.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["shotwright*"]
+include = ["textreel*"]
 
 [tool.setuptools.package-data]
-shotwright = ["skill/SKILL.md"]
+textreel = ["skill/SKILL.md"]

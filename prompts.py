@@ -1,6 +1,6 @@
-"""Compatibility imports. Use ``shotwright.prompts`` in new code."""
+"""Compatibility imports. Use ``textreel.prompts`` in new code."""
 
-from shotwright.prompts import (  # noqa: F401
+from textreel.prompts import (  # noqa: F401
     PROMPT_SYSTEM,
     PROMPT_USER,
     SCRIPT_SYSTEM,

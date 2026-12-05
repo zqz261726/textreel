@@ -1,12 +1,12 @@
 {
-  "name": "shotwright-agents",
+  "name": "textreel",
   "version": "0.1.0",
-  "description": "Plan a short film from an idea and reference images. Installs and launches the Shotwright planner and MCP server.",
+  "description": "Plan a short film from an idea and reference images. Installs and launches the TextReel planner and MCP server.",
   "bin": {
-    "shotwright": "bin/shotwright.js"
+    "textreel": "bin/textreel.js"
   },
   "files": [
-    "bin/shotwright.js",
+    "bin/textreel.js",
     "README.md",
     "LICENSE"
   ],

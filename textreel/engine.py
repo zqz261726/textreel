@@ -2,7 +2,7 @@
 
 默认用本地规划器，根据想法和参考图写出剧本、分镜和提示词。
 配置了 XAI_API_KEY 或 GROK_API_KEY 时，才会把同一套提示词和参考图发给 Grok 的对话接口。
-那个接口只负责规划。图像和视频请求在 shotwright.xai_media。
+那个接口只负责规划。图像和视频请求在 textreel.xai_media。
 """
 
 from __future__ import annotations
@@ -17,10 +17,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from shotwright.keys import planning_api_key, redact
+from textreel.keys import planning_api_key, redact
 
-from shotwright.models import ReferenceImage, Shot, Workflow
-from shotwright.prompts import (
+from textreel.models import ReferenceImage, Shot, Workflow
+from textreel.prompts import (
     PROMPT_SYSTEM,
     PROMPT_USER,
     SCRIPT_SYSTEM,

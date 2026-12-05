@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from shotwright.keys import planning_api_key
+from textreel.keys import planning_api_key
 
 PROVIDERS = (
     {

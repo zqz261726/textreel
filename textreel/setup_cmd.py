@@ -1,4 +1,4 @@
-"""Register the local MCP server and install the Shotwright skill.
+"""Register the local MCP server and install the TextReel skill.
 
 Grok Bot is documented, not written: its connector lives on the Bot's computer.
 """
@@ -9,15 +9,15 @@ import json
 import sys
 from pathlib import Path
 
-from shotwright import __version__
+from textreel import __version__
 
 CLIENTS = ("cursor", "claude_code", "codex", "grok_build", "grok_bot")
 WRITABLE = ("cursor", "claude_code", "codex", "grok_build")
-SERVER_NAME = "shotwright"
+SERVER_NAME = "textreel"
 
 
 def launch_command() -> list[str]:
-    return [sys.executable, "-m", "shotwright.mcp_server"]
+    return [sys.executable, "-m", "textreel.mcp_server"]
 
 
 def skill_text() -> str:
@@ -113,12 +113,12 @@ def run_doctor(home: Path) -> dict:
 def grok_bot_instructions() -> str:
     return (
         "Grok Bot runs a custom connector on the Bot's computer, not on this machine. "
-        "Shotwright setup does not write a Grok Bot registration. "
+        "TextReel setup does not write a Grok Bot registration. "
         "In the Grok Bot desktop app, open Connect apps, choose Add a custom connector, "
-        "name it shotwright, choose Command, and after the packages are published use "
-        "command `npx` with arguments `-y`, `shotwright-agents`, `mcp`. "
+        "name it textreel, choose Command, and after the packages are published use "
+        "command `npx` with arguments `-y`, `textreel`, `mcp`. "
         "From a checkout on that computer, install with `python -m pip install -e .` and use "
-        "command `python3` with arguments `-m`, `shotwright.mcp_server`. "
+        "command `python3` with arguments `-m`, `textreel.mcp_server`. "
         "Do not put API keys in the command or its arguments."
     )
 
@@ -235,7 +235,7 @@ def _is_ours(entry: dict) -> bool:
     command = str(entry.get("command") or "")
     args = [str(arg) for arg in entry.get("args") or []]
     blob = " ".join([Path(command).name, *args])
-    return "shotwright.mcp_server" in blob or (Path(command).name == "shotwright" and "mcp" in args)
+    return "textreel.mcp_server" in blob or (Path(command).name == "textreel" and "mcp" in args)
 
 
 def _load_json(path: Path) -> dict:
@@ -248,7 +248,7 @@ def _load_json(path: Path) -> dict:
 
 
 def _backup_once(path: Path) -> None:
-    backup = path.with_name(path.name + ".shotwright-backup")
+    backup = path.with_name(path.name + ".textreel-backup")
     if backup.exists() or backup.is_symlink():
         return
     backup.write_bytes(path.read_bytes())

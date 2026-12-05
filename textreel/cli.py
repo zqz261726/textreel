@@ -9,20 +9,20 @@ import subprocess
 import sys
 from pathlib import Path
 
-from shotwright import __version__
-from shotwright.jobs import generate_saved_job, parse_reference_arg, plan_job, references_from_specs
-from shotwright.keys import redact
-from shotwright.xai_media import run_live_probe
-from shotwright.mcp_server import main as serve_mcp
-from shotwright.setup_cmd import CLIENTS, run_doctor, run_setup
+from textreel import __version__
+from textreel.jobs import generate_saved_job, parse_reference_arg, plan_job, references_from_specs
+from textreel.keys import redact
+from textreel.xai_media import run_live_probe
+from textreel.mcp_server import main as serve_mcp
+from textreel.setup_cmd import CLIENTS, run_doctor, run_setup
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="shotwright",
+        prog="textreel",
         description="Plan a short film, and optionally generate images or a video clip with xAI.",
     )
-    parser.add_argument("--version", action="version", version=f"shotwright {__version__}")
+    parser.add_argument("--version", action="version", version=f"textreel {__version__}")
     commands = parser.add_subparsers(dest="command")
 
     plan = commands.add_parser("plan", help="write a script, storyboard, prompts, and generation plan")
@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     live.add_argument(
         "--out",
         type=Path,
-        default=Path("shotwright-live"),
+        default=Path("textreel-live"),
         help="directory for live-image, live-video.mp4, and manifest.json",
     )
     live.add_argument("--image-only", action="store_true", help="skip the video call")
@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
 
     commands.add_parser("mcp", help="run the MCP server on stdin/stdout")
 
-    ui = commands.add_parser("ui", help="open the local Shotwright page")
+    ui = commands.add_parser("ui", help="open the local TextReel page")
     ui.add_argument("--port", type=int, default=8501)
 
     setup = commands.add_parser("setup", help="register the MCP server and install the skill")
@@ -105,7 +105,7 @@ def _plan(args: argparse.Namespace) -> int:
     if args.idea_file:
         idea = args.idea_file.read_text(encoding="utf-8")
     if not idea.strip():
-        print("shotwright plan needs --idea or --idea-file", file=sys.stderr)
+        print("textreel plan needs --idea or --idea-file", file=sys.stderr)
         return 2
     try:
         references = references_from_specs([parse_reference_arg(item) for item in args.reference])
@@ -213,7 +213,7 @@ def _ui(port: int) -> int:
 def _setup(args: argparse.Namespace) -> int:
     clients = args.clients or []
     if not clients:
-        print("shotwright setup needs at least one --client", file=sys.stderr)
+        print("textreel setup needs at least one --client", file=sys.stderr)
         print("clients: " + ", ".join(CLIENTS), file=sys.stderr)
         return 2
     if not args.dry_run and not args.yes:

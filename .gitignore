@@ -8,5 +8,5 @@ __pycache__/
 dist/
 build/
 node_modules/
-.shotwright-out/
-shotwright-live/
+.textreel-out/
+textreel-live/

@@ -10,10 +10,10 @@ import unittest.mock
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from shotwright.jobs import plan_job, references_from_specs
-from shotwright.mcp_server import PROTOCOL_MODERN, handle
-from shotwright.providers import provider_status
-from shotwright.setup_cmd import run_doctor, run_setup, skill_text
+from textreel.jobs import plan_job, references_from_specs
+from textreel.mcp_server import PROTOCOL_MODERN, handle
+from textreel.providers import provider_status
+from textreel.setup_cmd import run_doctor, run_setup, skill_text
 
 PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -23,7 +23,7 @@ PNG = (
 ROOT = Path(__file__).resolve().parents[1]
 MODERN_META = {
     "io.modelcontextprotocol/protocolVersion": PROTOCOL_MODERN,
-    "io.modelcontextprotocol/clientInfo": {"name": "shotwright-test", "version": "0"},
+    "io.modelcontextprotocol/clientInfo": {"name": "textreel-test", "version": "0"},
     "io.modelcontextprotocol/clientCapabilities": {},
 }
 
@@ -81,7 +81,7 @@ class ProductTests(unittest.TestCase):
         discovered = handle(_message("server/discover", {"_meta": MODERN_META}))
         self.assertEqual(discovered["result"]["resultType"], "complete")
         self.assertEqual(discovered["result"]["supportedVersions"][0], PROTOCOL_MODERN)
-        self.assertEqual(discovered["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "shotwright")
+        self.assertEqual(discovered["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "textreel")
 
         listed = handle(_message("tools/list", {"_meta": MODERN_META}, request_id=2))
         self.assertEqual(listed["result"]["resultType"], "complete")
@@ -133,7 +133,7 @@ class ProductTests(unittest.TestCase):
             env = os.environ.copy()
             env["GROK_API_KEY"] = "sk-test-secret-should-not-leak"
             completed = subprocess.run(
-                [sys.executable, "-m", "shotwright.mcp_server"],
+                [sys.executable, "-m", "textreel.mcp_server"],
                 input="".join(json.dumps(item) + "\n" for item in requests),
                 text=True,
                 capture_output=True,
@@ -165,7 +165,7 @@ class ProductTests(unittest.TestCase):
                 encoding="utf-8",
             )
             preview = run_setup(["cursor", "grok_bot"], home=home, dry_run=True, skill=True, force=False)
-            self.assertFalse(cursor.with_name("mcp.json.shotwright-backup").exists())
+            self.assertFalse(cursor.with_name("mcp.json.textreel-backup").exists())
             self.assertEqual(preview["clients"]["grok_bot"]["state"], "manual")
             self.assertIn("npx", preview["clients"]["grok_bot"]["detail"])
             self.assertFalse((home / ".cursor" / "skills").exists())
@@ -179,25 +179,25 @@ class ProductTests(unittest.TestCase):
             )
             saved = json.loads(cursor.read_text(encoding="utf-8"))
             self.assertEqual(saved["mcpServers"]["other"]["command"], "other")
-            self.assertEqual(saved["mcpServers"]["shotwright"]["args"][-1], "shotwright.mcp_server")
+            self.assertEqual(saved["mcpServers"]["textreel"]["args"][-1], "textreel.mcp_server")
             self.assertEqual(applied["clients"]["cursor"]["state"], "aligned")
             claude = json.loads((home / ".claude.json").read_text(encoding="utf-8"))
-            self.assertIn("shotwright", claude["mcpServers"])
+            self.assertIn("textreel", claude["mcpServers"])
             codex = (home / ".codex" / "config.toml").read_text(encoding="utf-8")
             grok = (home / ".grok" / "config.toml").read_text(encoding="utf-8")
-            self.assertIn("[mcp_servers.shotwright]", codex)
+            self.assertIn("[mcp_servers.textreel]", codex)
             self.assertIn("startup_timeout_sec = 30", grok)
             self.assertIn("startup_timeout_sec = 20", codex)
-            skill = home / ".agents" / "skills" / "shotwright" / "SKILL.md"
+            skill = home / ".agents" / "skills" / "textreel" / "SKILL.md"
             self.assertEqual(skill.read_text(encoding="utf-8"), skill_text())
-            self.assertEqual((home / ".cursor" / "skills" / "shotwright" / "SKILL.md").read_text(encoding="utf-8"), skill_text())
-            backup = cursor.with_name("mcp.json.shotwright-backup")
+            self.assertEqual((home / ".cursor" / "skills" / "textreel" / "SKILL.md").read_text(encoding="utf-8"), skill_text())
+            backup = cursor.with_name("mcp.json.textreel-backup")
             original = backup.read_text(encoding="utf-8")
             run_setup(["cursor"], home=home, dry_run=False, skill=False, force=False)
             self.assertEqual(backup.read_text(encoding="utf-8"), original)
 
             cursor.write_text(
-                json.dumps({"mcpServers": {"shotwright": {"command": "node", "args": ["someone-else.js"]}}}) + "\n",
+                json.dumps({"mcpServers": {"textreel": {"command": "node", "args": ["someone-else.js"]}}}) + "\n",
                 encoding="utf-8",
             )
             blocked = run_setup(["cursor"], home=home, dry_run=False, skill=False, force=False)
@@ -221,7 +221,7 @@ class ProductTests(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "shotwright",
+                    "textreel",
                     "plan",
                     "--idea",
                     "一条关于玻璃杯的安静广告",
@@ -246,17 +246,17 @@ class ProductTests(unittest.TestCase):
             self.assertIn("grade.png", (out / "workflow.json").read_text(encoding="utf-8"))
             self.assertIn("只借用色调", (out / "prompts.md").read_text(encoding="utf-8"))
         version = subprocess.run(
-            [sys.executable, "-m", "shotwright", "--version"],
+            [sys.executable, "-m", "textreel", "--version"],
             text=True,
             capture_output=True,
             cwd=ROOT,
             check=False,
         )
         self.assertEqual(version.returncode, 0)
-        self.assertIn("shotwright", version.stdout)
+        self.assertIn("textreel", version.stdout)
 
     def test_packaged_skill_matches_the_repo_copy(self):
-        repo_skill = (ROOT / ".agents" / "skills" / "shotwright" / "SKILL.md").read_text(encoding="utf-8")
+        repo_skill = (ROOT / ".agents" / "skills" / "textreel" / "SKILL.md").read_text(encoding="utf-8")
         self.assertEqual(repo_skill, skill_text())
         self.assertIn("rendered", repo_skill)
         self.assertIn("plan_film", repo_skill)
@@ -299,7 +299,7 @@ class ProductTests(unittest.TestCase):
             # A temporary HOME hides the user site that holds dependencies.
             env["PYTHONPATH"] = os.pathsep.join([str(ROOT), site.getusersitepackages()])
             completed = subprocess.run(
-                [sys.executable, "-m", "shotwright", "setup", "--client", "cursor", "--dry-run"],
+                [sys.executable, "-m", "textreel", "setup", "--client", "cursor", "--dry-run"],
                 text=True,
                 capture_output=True,
                 cwd=ROOT,
@@ -313,9 +313,9 @@ class ProductTests(unittest.TestCase):
 
     def test_node_wrapper_uses_the_local_package(self):
         env = os.environ.copy()
-        env["SHOTWRIGHT_PYTHON"] = sys.executable
+        env["TEXTREEL_PYTHON"] = sys.executable
         completed = subprocess.run(
-            ["node", "bin/shotwright.js", "--version"],
+            ["node", "bin/textreel.js", "--version"],
             text=True,
             capture_output=True,
             cwd=ROOT,
@@ -324,7 +324,7 @@ class ProductTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertIn("shotwright 0.1.0", completed.stdout)
+        self.assertIn("textreel 0.1.0", completed.stdout)
 
     def test_provider_list_never_claims_media(self):
         rows = {row["id"]: row for row in provider_status()}

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from shotwright.engine import VideoAgent, detect_language, guess_mime
-from shotwright.models import ReferenceImage, Workflow
-from shotwright.xai_media import GENERATE_MODES, render_workflow
+from textreel.engine import VideoAgent, detect_language, guess_mime
+from textreel.models import ReferenceImage, Workflow
+from textreel.xai_media import GENERATE_MODES, render_workflow
 
 ROLES = {"auto", "product", "character", "style", "scene", "other"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
@@ -110,7 +110,7 @@ def generate_saved_job(output_dir: Path, generate: str) -> Workflow:
 
 def _generate_into(workflow: Workflow, generate: str, output_dir: Path | None):
     if output_dir is None:
-        from shotwright.models import MediaReport
+        from textreel.models import MediaReport
 
         message = "output_dir is required to save generated images or video. Nothing was rendered."
         return MediaReport(requested=generate, status="failed", note=message, error=message)

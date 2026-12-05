@@ -1,5 +1,5 @@
 """Streamlit entry point. From a checkout: ``streamlit run app.py``."""
 
-from shotwright.ui import main
+from textreel.ui import main
 
 main()

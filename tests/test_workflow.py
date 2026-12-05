@@ -137,7 +137,7 @@ class PlannerTests(unittest.TestCase):
         self.assertIn("cup.png", encoded)
 
     def test_local_planner_does_not_call_the_network(self):
-        with patch("shotwright.engine.urllib.request.urlopen") as urlopen:
+        with patch("textreel.engine.urllib.request.urlopen") as urlopen:
             workflow = VideoAgent(api_key="").create_workflow("一只杯子", [])
         urlopen.assert_not_called()
         self.assertEqual(workflow.planner, "local")
@@ -184,7 +184,7 @@ class PlannerTests(unittest.TestCase):
 
                 return Response()
 
-            with patch("shotwright.engine.urllib.request.urlopen", fake_urlopen):
+            with patch("textreel.engine.urllib.request.urlopen", fake_urlopen):
                 workflow = VideoAgent(api_key="test-key").create_workflow("一只杯子", [product])
         self.assertEqual(workflow.planner, "grok")
         self.assertEqual(len(seen), 4)
@@ -193,7 +193,7 @@ class PlannerTests(unittest.TestCase):
         self.assertIn("cup.png", workflow.shots[0].image_prompt)
         self.assertIn("没有调用视频生成", workflow.planner_note)
 
-        with patch("shotwright.engine.urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
+        with patch("textreel.engine.urllib.request.urlopen", side_effect=urllib.error.URLError("offline")):
             fallback = VideoAgent(api_key="test-key").create_workflow("一只杯子", [product])
         self.assertTrue(fallback.used_fallback)
         self.assertEqual(fallback.planner, "local")

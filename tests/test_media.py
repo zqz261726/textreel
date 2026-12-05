@@ -13,10 +13,10 @@ import unittest.mock
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from shotwright.jobs import plan_job, references_from_specs
-from shotwright.mcp_server import handle
-from shotwright.cli import main as cli_main
-from shotwright.xai_media import LIVE_VIDEO_MODEL, hero_shot, render_workflow, run_live_probe, video_request
+from textreel.jobs import plan_job, references_from_specs
+from textreel.mcp_server import handle
+from textreel.cli import main as cli_main
+from textreel.xai_media import LIVE_VIDEO_MODEL, hero_shot, render_workflow, run_live_probe, video_request
 
 PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -296,7 +296,7 @@ class MediaTests(unittest.TestCase):
                 [
                     sys.executable,
                     "-m",
-                    "shotwright",
+                    "textreel",
                     "plan",
                     "--idea",
                     "一条关于杯子的短片",
@@ -435,7 +435,7 @@ class LiveProbeTests(unittest.TestCase):
             env.pop("XAI_API_KEY", None)
             env.pop("GROK_API_KEY", None)
             completed = subprocess.run(
-                [sys.executable, "-m", "shotwright", "live-test", "--out", directory],
+                [sys.executable, "-m", "textreel", "live-test", "--out", directory],
                 text=True,
                 capture_output=True,
                 cwd=ROOT,

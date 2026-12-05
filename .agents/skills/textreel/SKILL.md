@@ -1,5 +1,5 @@
 ---
-name: shotwright
+name: textreel
 description: >
   Plan a short film from an idea and optional reference images: script,
   storyboard, image prompts, video prompts, and a generation plan.
@@ -12,11 +12,13 @@ when-to-use: >
   reference image, 分镜, 剧本, 参考图, 短视频规划
 ---
 
-# Shotwright
+# TextReel
 
-Shotwright plans a short film. It writes a script, a shot list, prompts, and a generation plan. It renders images or video only when generation is requested and `XAI_API_KEY` or `GROK_API_KEY` is set. `rendered` is true only after those files are saved.
+TextReel is an independent open-source short-film planner. It is separate from the iOS app TextReel-Text Video Maker and uses its own interface.
 
-Use the MCP tools when the `shotwright` server is connected. Otherwise use the CLI. Do not invent frames, file paths, or a video file.
+TextReel plans a short film. It writes a script, a shot list, prompts, and a generation plan. It renders images or video only when generation is requested and `XAI_API_KEY` or `GROK_API_KEY` is set. `rendered` is true only after those files are saved.
+
+Use the MCP tools when the `textreel` server is connected. Otherwise use the CLI. Do not invent frames, file paths, or a video file.
 
 ## Tools
 
@@ -57,21 +59,21 @@ Call this when the user asks what can generate media, or before selecting `provi
 From a checkout, after `python -m pip install -e ".[ui]"`. These commands work before any package is published:
 
 ```bash
-python -m shotwright plan --idea "做一个 20 秒的陶瓷杯短片" --reference cup.png:product --out ./shotwright-out
-python -m shotwright plan --idea "做一个 20 秒的陶瓷杯短片" --reference cup.png:product --generate images --out ./shotwright-out
-python -m shotwright generate --out ./shotwright-out --generate video
-python -m shotwright ui
-python -m shotwright doctor
+python -m textreel plan --idea "做一个 20 秒的陶瓷杯短片" --reference cup.png:product --out ./textreel-out
+python -m textreel plan --idea "做一个 20 秒的陶瓷杯短片" --reference cup.png:product --generate images --out ./textreel-out
+python -m textreel generate --out ./textreel-out --generate video
+python -m textreel ui
+python -m textreel doctor
 ```
 
 `--reference` may be repeated. `path:role` sets the role.
 
-After the Python package `shotwright` is on PyPI and the npm package `shotwright-agents` is published, `npx -y shotwright-agents plan ...` and `npx -y shotwright-agents mcp` are the install commands. The npm name `shotwright` belongs to a different project, so do not use it. Until both packages are published, those `npx` commands do not install this planner.
+After the Python package `textreel` is on PyPI and the npm package `textreel` is published, `npx -y textreel plan ...` and `npx -y textreel mcp` are the install commands. Until both packages are published, those `npx` commands do not install this planner.
 
 ## Rules
 
-- Reference images are files on the computer running Shotwright. Pass paths. Do not paste image bytes into the chat.
-- Do not put API keys in tool arguments, shell commands, or MCP config. Do not ask the user to paste a key. The live check is `python -m shotwright live-test`, which reads `XAI_API_KEY` or `GROK_API_KEY` from the environment.
+- Reference images are files on the computer running TextReel. Pass paths. Do not paste image bytes into the chat.
+- Do not put API keys in tool arguments, shell commands, or MCP config. Do not ask the user to paste a key. The live check is `python -m textreel live-test`, which reads `XAI_API_KEY` or `GROK_API_KEY` from the environment.
 - If the user wants a finished video and `video_rendered` is false, say the plan was kept and no video file was saved.
 - If `video_rendered` is true, give the mp4 path and say it is the hero shot, not a cut of every shot.
-- The Streamlit page (`shotwright ui` or `streamlit run app.py`) runs the same planner. Uploads there are session files, not a render.
+- The Streamlit page (`textreel ui` or `streamlit run app.py`) runs the same planner. Uploads there are session files, not a render.

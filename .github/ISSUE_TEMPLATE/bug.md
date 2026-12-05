@@ -15,4 +15,4 @@ Include the idea and the reference roles. Do not include API keys, image bytes, 
 
 ## Version
 
-`shotwright --version` or the commit you ran.
+`textreel --version` or the commit you ran.

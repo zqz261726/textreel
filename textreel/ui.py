@@ -6,10 +6,10 @@ from pathlib import Path
 
 import streamlit as st
 
-from shotwright.engine import VideoAgent, save_reference_file
-from shotwright.jobs import plan_job
-from shotwright.keys import planning_api_key
-from shotwright.models import ReferenceImage
+from textreel.engine import VideoAgent, save_reference_file
+from textreel.jobs import plan_job
+from textreel.keys import planning_api_key
+from textreel.models import ReferenceImage
 
 SESSION_ROOT = Path.cwd() / ".session_refs"
 ROLE_OPTIONS = [
@@ -228,9 +228,9 @@ def _render_workflow(workflow, references: list[ReferenceImage]) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Shotwright", page_icon="🎬", layout="wide")
+    st.set_page_config(page_title="TextReel", page_icon="🎬", layout="wide")
     _init_state()
-    st.title("Shotwright")
+    st.title("TextReel")
     st.caption("短片规划 · 剧本、分镜、提示词、参考图一致性 · Script, storyboard, prompts")
     st.markdown(
         "输入一个想法，规划器会完成：**剧本 → 分镜 → 提示词 → 参考图用法**。"
@@ -339,9 +339,9 @@ def _render_generation_status(media) -> None:
 def _footer(workflow) -> str:
     media = getattr(workflow, "media", None)
     if media and media.video_rendered:
-        return "Shotwright 保存了一个镜头的视频。其余镜头仍只是计划，不是成片。"
+        return "TextReel 保存了一个镜头的视频。其余镜头仍只是计划，不是成片。"
     if media and media.image_rendered and not media.video_rendered:
-        return "Shotwright 保存了图像。没有视频文件。"
+        return "TextReel 保存了图像。没有视频文件。"
     if media and media.status in {"failed", "partial"}:
         return "生成没有完成。页面上的剧本和分镜仍是计划，不是成片。"
     return "默认只输出规划结果。选择生成图像或视频后，才会调用 xAI 的图像和视频接口。"
