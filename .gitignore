@@ -12,3 +12,6 @@ node_modules/
 .DS_Store
 textreel-out/
 textreel-live/
+# Written by `textreel setup` on the Bot computer; do not commit.
+/SKILL.md
+/connector.json
