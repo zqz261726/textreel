@@ -22,6 +22,8 @@ Use the MCP tools when the `textreel` server is connected. Otherwise use the CLI
 
 Any agent that can start a local stdio MCP server and read a skill file can install and use TextReel. That includes Cursor, Claude Code, Codex, Grok Build, and Grok Bot.
 
+Public repository: https://github.com/zqz261726/textreel. Product docs: README.md (English) and README.zh-CN.md (简体中文).
+
 ## Install
 
 From a checkout, one command registers the common agents and writes the Grok Bot skill:

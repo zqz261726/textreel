@@ -1,7 +1,5 @@
 # Releasing 0.1.0
 
-Nothing in this file has been executed. Do not create a git tag, a public GitHub repository, a PyPI release, or an npm release from this tree.
-
 Confirmed names:
 
 | Use | Name |
@@ -9,24 +7,39 @@ Confirmed names:
 | Display name | TextReel |
 | Python import and PyPI | `textreel` |
 | npm package and binary | `textreel` |
-| GitHub repository | `textreel` |
+| GitHub repository | [zqz261726/textreel](https://github.com/zqz261726/textreel) |
 
-The GitHub owner is not chosen. Do not invent one. An iOS App Store app already uses the display name TextReel (TextReel-Text Video Maker). This project is an independent planner and keeps its own branding, interface, and assets.
+An iOS App Store app already uses the display name TextReel (TextReel-Text Video Maker). This project is an independent planner and keeps its own branding, interface, and assets.
 
-Re-check PyPI, npm, and GitHub before publishing. The registry check on 2026-12-06 is not a reservation.
+## Done
 
-## Order, when the maintainer publishes
+1. Public repository [zqz261726/textreel](https://github.com/zqz261726/textreel) exists on default branch `main`.
+2. Authentic development history is on `main` (force-pushed from Origin export tip `a6113fb`, then polish commits on top).
+3. Annotated tag `v0.1.0` should match `pyproject.toml` / `package.json` / `textreel.__version__` = `0.1.0` when the maintainer tags.
 
-1. Create the public repository under the confirmed owner and name. Push this tree. Do not rewrite history to invent an author.
-2. Confirm `python -m unittest discover -s tests -v` and `node --check bin/textreel.js` on the release commit.
-3. Tag `v0.1.0` on that commit. Use the notes in [CHANGELOG.md](CHANGELOG.md). Title the GitHub Release "TextReel 0.1.0" and say that planning is the default, and that image or video files exist only after a requested xAI call succeeds.
-4. Publish the Python package `textreel` to PyPI from `pyproject.toml` (`python -m build` and `twine upload`). The version field is `0.1.0`.
-5. Publish the npm package `textreel` from `package.json`. The published tarball only needs `bin/textreel.js`, `README.md`, and `LICENSE`. The bin runs `python -m textreel` when the Python package is installed, and otherwise `uvx --from textreel`.
-6. Smoke the published commands on a clean machine: `npx -y textreel --version` and `npx -y textreel mcp`. Update the README status table if a registry name is unavailable.
+## Still required for registry publish
 
-Grok Bot's published connector is Command `npx` and Arguments `-y textreel mcp`. Until then the README Command is `python3` with Arguments `-m textreel.mcp_server`, from a checkout at `/workspace/textreel` on the Bot's computer.
+PyPI and npm are **not** published from this tree until credentials exist.
+
+1. Confirm `python3 -m unittest discover -s tests -v` and `node --check bin/textreel.js` on the release commit (with generation keys unset).
+2. Tag `v0.1.0` on that commit. Use notes from [CHANGELOG.md](CHANGELOG.md). Optional GitHub Release title: "TextReel 0.1.0" — planning is the default; image or video files exist only after a requested xAI call succeeds.
+3. Publish the Python package with a PyPI token:
+   ```bash
+   python3 -m pip install build twine
+   python3 -m build
+   TWINE_USERNAME=__token__ TWINE_PASSWORD=<pypi-token> python3 -m twine upload dist/*
+   ```
+   Missing today: `TWINE_PASSWORD` / `PYPI_TOKEN` (or equivalent) in the environment.
+4. Publish the npm package with an npm token:
+   ```bash
+   npm publish --access public
+   ```
+   Missing today: `NPM_TOKEN` / `NODE_AUTH_TOKEN` in the environment. The published tarball only needs `bin/textreel.js`, `README.md`, and `LICENSE` (see `package.json` `files`).
+5. Smoke on a clean machine: `npx -y textreel --version` and `npx -y textreel mcp`. Update the README status table after publish.
+
+Grok Bot connector until registries exist: Command `python3`, Arguments `-m textreel.mcp_server`, from a checkout at `/workspace/textreel` on the Bot's computer. After both packages exist: Command `npx`, Arguments `-y textreel mcp`.
 
 ## Not in this release process
 
 - No hosted MCP URL. Agents start the stdio server locally.
-- Image and video generation are implemented against the official xAI REST APIs. Publishing this tree does not create an API key. A live call still needs `XAI_API_KEY` or `GROK_API_KEY` on the machine that runs TextReel.
+- Publishing this tree does not create an API key. A live call still needs `XAI_API_KEY` or `GROK_API_KEY` on the machine that runs TextReel.

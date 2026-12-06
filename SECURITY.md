@@ -8,4 +8,4 @@ TextReel writes a plan on the machine where it runs.
 - The key is not written into the JSON body, MCP config, logs, or error text. Do not put it in a command or in tool arguments.
 - Tool results include local file paths and filenames, not image bytes.
 
-Report a vulnerability to the maintainer privately. This tree has no public issue tracker yet. Do not include a live API key in the report.
+Report a vulnerability privately via GitHub Security Advisories on [zqz261726/textreel](https://github.com/zqz261726/textreel), or open a private report to the maintainer. Do not include a live API key in the report.
